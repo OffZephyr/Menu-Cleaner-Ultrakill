@@ -1,0 +1,79 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <LangVersion>10</LangVersion>
+        <RootNamespace>UltrakillDifficultyLeaderboard</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <Reference Include="0Harmony">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\gulp\BepInEx\core\0Harmony.dll</HintPath>
+      </Reference>
+      <Reference Include="Assembly-CSharp">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\Assembly-CSharp.dll</HintPath>
+      </Reference>
+      <Reference Include="BananaDifficulty">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\plugins\bananastudio-BananasDifficulty\BananaDifficulty.dll</HintPath>
+      </Reference>
+      <Reference Include="BepInEx">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\gulp\BepInEx\core\BepInEx.dll</HintPath>
+      </Reference>
+      <Reference Include="BepInEx.Harmony">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\core\BepInEx.Harmony.dll</HintPath>
+      </Reference>
+      <Reference Include="BepInEx.Preloader">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\core\BepInEx.Preloader.dll</HintPath>
+      </Reference>
+      <Reference Include="BillionDifficulty">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\plugins\BillyMod-BillionDifficulty\BillionDifficulty.dll</HintPath>
+      </Reference>
+      <Reference Include="BillionNemesis">
+        <HintPath>..\libs\BillionNemesis.dll</HintPath>
+          <Private>false</Private>
+      </Reference>
+      <Reference Include="Configgy">
+        <HintPath>..\libs\Configgy.dll</HintPath>
+          <Private>false</Private>
+      </Reference>
+      <Reference Include="Facepunch.Steamworks.Win64">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\Facepunch.Steamworks.Win64.dll</HintPath>
+      </Reference>
+      <Reference Include="Newtonsoft.Json">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\Newtonsoft.Json.dll</HintPath>
+      </Reference>
+      <Reference Include="PluginConfigurator">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\plugins\EternalsTeam-PluginConfigurator\PluginConfigurator\PluginConfigurator.dll</HintPath>
+      </Reference>
+      <Reference Include="SavageDifficulty">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\plugins\whyis2plus2-Savage_Difficulty\SavageDifficulty.dll</HintPath>
+      </Reference>
+      <Reference Include="Unity.InputSystem">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\Unity.InputSystem.dll</HintPath>
+      </Reference>
+      <Reference Include="Unity.TextMeshPro">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\Unity.TextMeshPro.dll</HintPath>
+      </Reference>
+      <Reference Include="UnityEngine">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\UnityEngine.dll</HintPath>
+      </Reference>
+      <Reference Include="UnityEngine.CoreModule">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      </Reference>
+      <Reference Include="UnityEngine.ImageConversionModule">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+      </Reference>
+      <Reference Include="UnityEngine.UI">
+        <HintPath>..\..\..\SteamLibrary\steamapps\common\ULTRAKILL\ULTRAKILL_Data\Managed\UnityEngine.UI.dll</HintPath>
+      </Reference>
+    </ItemGroup>
+    
+    <Target Name="PostBuild" AfterTargets="Build">
+        <Copy
+                SourceFiles="$(TargetDir)$(TargetName).dll"
+                DestinationFolder="D:\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\plugins\Unknown-UltrakillLayerConfigurator"
+                SkipUnchangedFiles="true" />
+    </Target>
+</Project>
