@@ -1,9 +1,12 @@
 ﻿using System.Reflection;
+using BepInEx;
+using BepInEx.Bootstrap;
 using Newtonsoft.Json;
 using TMPro;
 using UltrakillLayerConfigurator.Data.Layers;
 using UltrakillLayerConfigurator.Scripts;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace UltrakillLayerConfigurator.Data;
@@ -12,14 +15,22 @@ public static class JsonReader {
     public const string DifficultyTag = "difficulties";
     public const string ChapterTag = "chapters";
     public const string LayerTag = "layers";
-    
+    public const string SavesTag = "saveslots";
+
+    private static Dictionary<string, List<string>> SavesCategories = new Dictionary<string, List<string>>();
     private static Dictionary<string, List<string>> ChapterCategories = new Dictionary<string, List<string>>();
     private static Dictionary<string, List<string>> DifficultyCategories = new Dictionary<string, List<string>>();
+    public static Dictionary<string, List<SlotRowPanel>> SavesCategoriesWithButtons = new Dictionary<string, List<SlotRowPanel>>();
     public static Dictionary<string, List<Button>> ChapterCategoriesWithButtons = new Dictionary<string, List<Button>>();
+    public static Dictionary<string, List<GameObject>> CustomChapterCategories = new Dictionary<string, List<GameObject>>();
     public static Dictionary<string, List<DifficultySelectButton>> DifficultyCategoriesWithButtons = new Dictionary<string, List<DifficultySelectButton>>();
+    public static Dictionary<string, UnityAction<bool>> CustomChapterCategoryEnables = new Dictionary<string, UnityAction<bool>>();
     public static Dictionary<string, ChapterEntry> ChapterDefinitions = new Dictionary<string, ChapterEntry>();
 
+    public static bool HasCustomChapters => CustomChapterCategories.Count > 0;
+    
     public static int ChapterNumber = 999;
+    public static int SavesNumber = 999;
     public static Dictionary<string, List<string>> FirstPaths = new();
     public static Dictionary<string, List<string>> RegisteredPaths = new();
 
@@ -42,27 +53,43 @@ public static class JsonReader {
             }
         }
 
-        DebugLog.LogDebug($"{ChapterCategories.Keys.Count} CATEGORIES and {ChapterCategories.Values.Count} CHAPTERS FOUND IN JSONS!");
+        int totalChapters = 0;
+        foreach (var category in ChapterCategories) {
+            totalChapters += category.Value.Count;
+        }
+        LayerPlugin.Log.LogDebug($"{ChapterCategories.Keys.Count} CATEGORIES and {totalChapters} CHAPTERS FOUND IN JSONS!");
         await SortAllChapters(buttons);
     }
+    
     public static async Task SortAllChapters(List<Button> buttons) {
         List<Button> chapters = new List<Button>(buttons);
         
-        DebugLog.LogDebug($"SORTING {chapters.Count} BUTTONS");
+        LayerPlugin.Log.LogDebug($"SORTING {chapters.Count} BUTTONS");
         if (ChapterNumber != chapters.Count && chapters.Count != 0) {
             ChapterNumber = chapters.Count;
             ChapterCategoriesWithButtons.Clear();
-            DebugLog.LogDebug($"SORTING {buttons.Count} BUTTONS into {ChapterCategories.Keys.Count} CHAPTERS");
+            LayerPlugin.Log.LogDebug($"SORTING {buttons.Count} BUTTONS into {ChapterCategories.Keys.Count} CHAPTERS");
 
             foreach (string category in ChapterCategories.Keys) {
                 foreach (string entry in ChapterCategories[category]) {
+                    List<Button> chaptersToSort = new List<Button>(buttons);
                     foreach (Button button in buttons) {
                         string name = button.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text.ToLower();
                         
-                        //DebugLog.Log($"[{category}] Does {name} contain {entry.ToLower()}");
+                        if (name == entry.ToLower()) {
+                            chapters.Remove(button);
+                            chaptersToSort.Remove(button);
+                            LayerPlugin.Log.LogDebug($"Placing Button {name} into {category}");
+                            ChapterCategoriesWithButtons.Add(category, button);
+                            break;
+                        }
+                    }
+                    foreach (Button button in chaptersToSort) {
+                        string name = button.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text.ToLower();
+                        
                         if (name.Contains(entry.ToLower())) {
                             chapters.Remove(button);
-                            DebugLog.LogDebug($"Placing Button {name} into {category}");
+                            LayerPlugin.Log.LogDebug($"Placing Button {name} into {category}");
                             ChapterCategoriesWithButtons.Add(category, button);
                             break;
                         }
@@ -75,7 +102,78 @@ public static class JsonReader {
                     ChapterCategoriesWithButtons.Add("OTHER", button);
                 }
             }
-            DebugLog.LogDebug("SORTED ALL CHAPTERS");
+            LayerPlugin.Log.LogDebug("SORTED ALL CHAPTERS");
+        }
+    }
+    
+    public static async Task LoadAllSaves() {
+
+        await ClearChapterCheck();
+
+        if (SavesCategories.Count == 0) {
+
+            if (FirstPaths.ContainsKey(SavesTag)) {
+                foreach (string path in FirstPaths[SavesTag]) {
+                    SavesCategories = await Load(path, SavesCategories);
+                }
+            }
+
+            if (RegisteredPaths.ContainsKey(SavesTag)) {
+                foreach (string path in RegisteredPaths[SavesTag]) {
+                    SavesCategories = await Load(path, SavesCategories);
+                }
+            }
+        }
+
+        int totalSaves = 0;
+        foreach (var category in SavesCategories) {
+            totalSaves += category.Value.Count;
+        }
+        LayerPlugin.Log.LogDebug($"{SavesCategories.Keys.Count} CATEGORIES and {totalSaves} SAVES FOUND IN JSONS!");
+    }
+    public static async Task SortAllSaves(List<SlotRowPanel> buttons) {
+        LayerPlugin.Log.LogDebug($"SORTING SAVES");
+        List<SlotRowPanel> saves = new List<SlotRowPanel>(buttons);
+        
+        LayerPlugin.Log.LogDebug($"SORTING {saves.Count} BUTTONS");
+        if (SavesNumber != saves.Count && saves.Count != 0) {
+            SavesNumber = saves.Count;
+            SavesCategoriesWithButtons.Clear();
+            LayerPlugin.Log.LogDebug($"SORTING {buttons.Count} BUTTONS into {SavesCategories.Keys.Count} SAVES");
+
+            foreach (string category in SavesCategories.Keys) {
+                foreach (string entry in SavesCategories[category]) {
+                    List<SlotRowPanel> savesToSort = new List<SlotRowPanel>(buttons);
+                    foreach (SlotRowPanel button in buttons) {
+                        string name = button.transform.Find("Slot Text").GetComponent<TextMeshProUGUI>().text.ToLower();
+                        
+                        if (name == entry.ToLower()) {
+                            saves.Remove(button);
+                            savesToSort.Remove(button);
+                            LayerPlugin.Log.LogDebug($"Placing Button {name} into {category}");
+                            SavesCategoriesWithButtons.Add(category, button);
+                            break;
+                        }
+                    }
+                    foreach (SlotRowPanel button in savesToSort) {
+                        string name = button.transform.Find("Slot Text").GetComponent<TextMeshProUGUI>().text.ToLower();
+                        
+                        if (name.Contains(entry.ToLower())) {
+                            saves.Remove(button);
+                            LayerPlugin.Log.LogDebug($"Placing Button {name} into {category}");
+                            SavesCategoriesWithButtons.Add(category, button);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (saves.Count > 0) {
+                foreach (SlotRowPanel button in saves) {
+                    SavesCategoriesWithButtons.Add("EXTRA", button);
+                }
+            }
+            LayerPlugin.Log.LogDebug("SORTED ALL SAVES");
         }
     }
 
@@ -140,7 +238,17 @@ public static class JsonReader {
         if (DifficultyCategoriesWithButtons.Count == 0) {
             foreach (string category in DifficultyCategories.Keys) {
                 foreach (string entry in DifficultyCategories[category]) {
+                    List<DifficultySelectButton> difficultiesToSort = new List<DifficultySelectButton>(allDifficulties);
                     foreach (DifficultySelectButton button in allDifficulties) {
+                        string name = button.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text.ToLower();
+
+                        if (name == entry.ToLower()) {
+                            difficulties.Remove(button);
+                            difficultiesToSort.Remove(button);
+                            DifficultyCategoriesWithButtons.Add(category, button);
+                        }
+                    }
+                    foreach (DifficultySelectButton button in difficultiesToSort) {
                         string name = button.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text.ToLower();
 
                         if (name.Contains(entry.ToLower())) {
@@ -158,19 +266,32 @@ public static class JsonReader {
             }
         }
     }
+
+    public static void AddCustomChapterCategory(string category, GameObject button) {
+        if (!CustomChapterCategories.ContainsKey(category)) {
+            CustomChapterCategories[category] = new List<GameObject>();
+        }
+        CustomChapterCategories[category].Add(button);
+    }
+    
     public static async Task<Dictionary<string, List<string>>> Load(string path, Dictionary<string, List<string>> categories)
     {
-        if (!File.Exists(path))
+        string newPath = Path.Combine(LayerPlugin.BaseConfigSavePath, Path.GetFileNameWithoutExtension(path) + ".json");
+        if (!File.Exists(newPath))
         {
-            LayerPlugin.Log.LogError($"JSON file not found: {path}");
-            return categories;
+            LayerPlugin.Log.Warn($"JSON file not found, creating: {newPath}");
+            CopyNewConfigOver(path, newPath);
         }
 
-        string json = File.ReadAllText(path);
+        string json = File.ReadAllText(newPath);
 
         EntryDatabase? db = JsonConvert.DeserializeObject<EntryDatabase>(json);
 
         if (db != null) {
+            if (db.version < LayerPlugin.JsonVersions) {
+                LayerPlugin.Log.Warn($"JSON file outdated, please update: {newPath}");
+            }
+            
             foreach (EntryCategory category in db.categories)
             {
                 if (categories.ContainsKey(category.name)) {
@@ -179,16 +300,21 @@ public static class JsonReader {
                 else {
                     categories.Add(category.name, category.entries);
                 }
-                DebugLog.LogDebug($"Writing {category.entries.Count} ENTRIES into {category.name} [{categories[category.name].Count}]");
+                LayerPlugin.Log.LogDebug($"Writing {category.entries.Count} ENTRIES into {category.name} [{categories[category.name].Count}]");
             }
         }
         return categories;
     }
+
+    private static void CopyNewConfigOver(string path, string newPath) {
+        File.Copy(path, newPath);
+    }
+    
     public static async Task<Dictionary<string, ChapterEntry>> LoadLayers(string path, Dictionary<string, ChapterEntry> chapters)
     {
         if (!File.Exists(path))
         {
-            LayerPlugin.Log.LogError($"JSON file not found: {path}");
+            LayerPlugin.Log.Error($"JSON file not found: {path}");
             return chapters;
         }
 
@@ -205,37 +331,7 @@ public static class JsonReader {
 
         return chapters;
     }
-
-    public static void RegisterDifficultyPath(string path) {
-        RegisterPath(DifficultyTag, path);
-    }
-    public static void RegisterChapterPath(string path) {
-        RegisterPath(ChapterTag, path);
-    }
-    public static void RegisterLayerPath(string path) {
-        RegisterPath(LayerTag, path);
-    }
-
-    public static void RegisterPath(string key, string path) {
-        
-        string pluginDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-        string filePath = Path.Combine(pluginDir, "data/" + path + "." + key + ".json");
-        
-        if (!File.Exists(filePath))
-        {
-            LayerPlugin.Log.LogWarning($"JSON file not found: {filePath}");
-            return;
-        }
-
-        if (filePath.Contains("LayerConfigurator")) {
-            if (FirstPaths == null) FirstPaths = new();
-            FirstPaths.Add(key, path);
-        }
-        else {
-            if (RegisteredPaths == null) RegisteredPaths = new();
-            RegisteredPaths.Add(key, filePath);
-        }
-    }
+    
     public static void RegisterFullPath(string mod, string path) {
 
         string key;
@@ -248,6 +344,9 @@ public static class JsonReader {
         }
         else if (path.Contains(LayerTag + ".json")) {
             key = LayerTag;
+        }
+        else if (path.Contains(SavesTag + ".json")) {
+            key = SavesTag;
         }
         else {
             return;
@@ -266,10 +365,35 @@ public static class JsonReader {
         
         string file = Path.GetFileName(path);
         if (isDefault) {
-            DebugLog.Log($"Loaded [{file}]");
+            LayerPlugin.Log.Log($"Loaded [{file}]");
         }
         else {
-            DebugLog.Log($"Loaded [{file}] ({mod})");
+            LayerPlugin.Log.Log($"Loaded [{file}] ({mod})");
+        }
+    }
+
+    public static void RegisterPaths() {
+        
+        foreach (string s in Chainloader.PluginInfos.Keys) {
+            PluginInfo info = Chainloader.PluginInfos[s];
+            string loc = info.Location;
+            string file = Path.GetFileName(loc);
+            loc = loc.Replace(file, "");
+            //loc += "data\\";
+                
+            if(!Directory.Exists(loc)) continue;
+            LayerPlugin.Log.LogDebug($"FILE PATH: {loc} \n EXISTS");
+                
+            string[] paths = Directory.GetFiles(loc, "*.json", SearchOption.AllDirectories);
+                
+            foreach (string p in paths) {
+                RegisterFullPath(s, p);
+            }
+        }
+
+        if (!Directory.Exists(LayerPlugin.BaseConfigSavePath)) {
+            LayerPlugin.Log.Warn($"FILE PATH: {LayerPlugin.BaseConfigSavePath} \n DOESN'T EXISTS, CREATING");
+            Directory.CreateDirectory(LayerPlugin.BaseConfigSavePath);
         }
     }
 }

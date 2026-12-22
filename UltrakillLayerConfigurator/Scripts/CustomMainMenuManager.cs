@@ -5,7 +5,10 @@ using HarmonyLib;
 using TMPro;
 using UltrakillLayerConfigurator.Data;
 using UltrakillLayerConfigurator.Data.Layers;
+using UltrakillModLib;
 using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.Windows;
 using Debug = System.Diagnostics.Debug;
@@ -17,21 +20,32 @@ namespace UltrakillLayerConfigurator.Scripts;
 public class CustomMainMenuManager : MonoBehaviour {
     public static CustomMainMenuManager Instance { get; private set; }
 
-    private GameObject canvas;
     private GameObject gameController;
     private GameObject mainMenu;
     private GameObject difficultySelection;
     private GameObject chapterSelection;
     private GameObject chapters;
+    private GameObject chapterSelection2;
+    private GameObject chapters2;
+    private GameObject quickAccessGrid;
+    
+    public GameObject canvas;
+    public GameObject optionsMenu;
+    public GameObject saves;
 
     private bool _updatedDifficulties = false;
     private bool _updatedChapters = false;
+    private bool _updatedSaves = false;
     private bool _updatedLayers = false;
+    private bool _updatedUltraskins = false;
+    private bool _updatedQuickAccess = false;
+    private bool _updatedStrayMode = false;
     private bool _openedDifficulties = false;
     private bool _openedChapters = false;
+    private bool _openedSaves = false;
+    private bool _madeChaptersScrollView = false;
     private ScrollRect _difficultyRect;
     
-    private static readonly Type PluginType = AccessTools.TypeByName("BillionNemesis.Plugin");
     private static readonly Dictionary<int, Sprite> PanelIconCache = new Dictionary<int, Sprite>();
     public static readonly Dictionary<int, string> NameCache = new Dictionary<int, string>();
     
@@ -43,12 +57,19 @@ public class CustomMainMenuManager : MonoBehaviour {
     public static readonly Dictionary<LayerSelect, Color> LayerBaseColorCache = new Dictionary<LayerSelect, Color>();
     public static readonly Dictionary<LevelSelectPanel, Color> LevelBaseColorCache = new Dictionary<LevelSelectPanel, Color>();
 
+    public bool isQuickAccessCollapsed = true;
+    
     public static void Create() {
+        if(!SceneHelper.IsSceneRankless) return;
         if (!Instance || FindObjectsOfType<CustomMainMenuManager>().Length == 0) {
             GameObject go = new GameObject("CustomMainMenuManager");
             CustomMainMenuManager manager = go.AddComponent<CustomMainMenuManager>();
             Instance = manager;
         }
+    }
+
+    private void OnEnable() {
+        NemesisButtonsBehavior.SetEnabled(false);
     }
 
     private void Start() {
@@ -63,18 +84,421 @@ public class CustomMainMenuManager : MonoBehaviour {
         }
         
         canvas = GameObject.Find("/Canvas");
+        saves = canvas.transform.Find("OptionsMenu").Find("Save Slots").gameObject;
         gameController = GameObject.Find("GameController");
         JsonReader.ChapterNumber = 999;
+        
+        _ = StartRedoing();
     }
 
-    private void LateUpdate() {
+    private async Task StartRedoing() {
+        await Task.Delay(Mathf.FloorToInt(Time.deltaTime * 1000f));
+        
         if (canvas != null) {
-            RedoDifficulties();
-            RedoChapters();
+            if (LayerPlugin.IsAngryLevelLoaderInstalled) {
+                GameObject search1 = await FindGameObject("Chapter Select");
+                GameObject search2 = await FindGameObject("Chapters", true, search1.transform);
+                GameObject search3 = await FindGameObject("CustomLevels(Clone)", true, search2.transform);
+            }
+            _ = TryRedoDifficulties();
+            _ = TryRedoChapters();
+            _ = TryRedoMainMenu();
+            _ = RedoSaves();
             //RedoLayers();
         }
     }
 
+    private void Update() {
+    }
+
+    private async Task TryRedoMainMenu() {
+        if (!_updatedStrayMode && LayerPlugin.IsStrayModeInstalled && LayerPlugin.IsUltraStatsInstalled) {
+            StartCoroutine(RedoStrayMode());
+            _updatedStrayMode = true;
+        }
+
+        if (!_updatedQuickAccess) {
+            await RedoQuickAccess();
+            _updatedQuickAccess = true;
+        }
+        return;
+    }
+
+    private IEnumerator RedoStrayMode() {
+        Stopwatch sw = Stopwatch.StartNew();
+        LayerPlugin.Log.Log($"Starting to move Straymode Button");
+        
+        Task<Transform> findTask = FindStraymodeButton();
+        
+        if(!findTask.IsCompleted) {
+            yield return new WaitUntil(() => findTask.IsCompleted);
+        }
+        
+        Transform result = findTask.Result;
+
+        RectTransform rect = result.GetComponent<RectTransform>();
+        float offset = 172.9219f;
+        rect.offsetMin = new Vector2(rect.offsetMin.x, rect.offsetMin.y + offset);
+        rect.offsetMax = new Vector2(rect.offsetMax.x, rect.offsetMax.y + offset);
+        
+        sw.Stop();
+        LayerPlugin.Log.Log($"Moved Straymode Button after {sw.ElapsedMilliseconds} ms");
+    }
+    
+    private async Task<Transform> FindStraymodeButton() {
+        GameObject search;
+        do {
+            search = GameObject.Find("Straymode Site Links(Clone)");
+            if (search == null) {
+                await Task.Delay(5);
+            }
+        } while (search == null);
+
+        Transform search2;
+        do {
+            search2 = search.transform.Find("STRAYMODE Collapsed");
+            if (search2 == null) {
+                await Task.Delay(5);
+            }
+        } while (search2 == null);
+
+        return search2;
+    }
+
+    private async Task RedoQuickAccess() {
+        if (LayerPlugin.IsTitleScreenQuickAccessInstalled) {
+            LayerPlugin.Log.Error($"Unable to load Quick Access buttons while the 'Title Screen Quick Access' mod is active.");
+            return;
+        }
+        
+        try {
+            Stopwatch sw = Stopwatch.StartNew();
+
+            mainMenu = await FindGameObject("Main Menu (1)");
+            optionsMenu = await FindGameObject("OptionsMenu");
+
+            Transform sidePanelParent = mainMenu.transform.Find("LeftSide");
+            Transform copyButton = sidePanelParent.Find("Credits");
+
+            quickAccessGrid = new GameObject("Quick Access", typeof(RectTransform), typeof(GridLayoutGroup), typeof(AudioSource));
+            quickAccessGrid.SetActive(false);
+            ObjectActivateInSequence sequence = quickAccessGrid.AddComponent<ObjectActivateInSequence>();
+            sequence.objectsToActivate = Array.Empty<GameObject>();
+            quickAccessGrid.SetActive(true);
+            
+            AudioSource s1 = quickAccessGrid.GetComponent<AudioSource>();
+            AudioSource s2 = sidePanelParent.GetComponent<AudioSource>();
+            
+            s1.clip = s2.clip;
+            s1.volume = s2.volume;
+            s1.pitch = s2.pitch;
+            
+            sequence.delay = 0.05f;
+            quickAccessGrid.transform.SetParent(sidePanelParent);
+
+            RectTransform gridRect = quickAccessGrid.GetComponent<RectTransform>();
+
+            gridRect.offsetMin = new Vector2(375, -400);
+            gridRect.offsetMax = new Vector2(595, -170);
+
+            GridLayoutGroup gridLayout = quickAccessGrid.GetComponent<GridLayoutGroup>();
+            gridLayout.cellSize = new Vector2(70, 70);
+            gridLayout.spacing = new Vector2(5, 5);
+            gridLayout.startAxis = GridLayoutGroup.Axis.Vertical;
+            gridLayout.startCorner = GridLayoutGroup.Corner.UpperLeft;
+
+            GameObject cybergrindButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "The Cyber Grind", "menu_icon_cybergrind.png");
+            cybergrindButton.GetComponent<Button>().onClick.AddListener(() => {
+                SceneHelper.LoadScene("Endless");
+            });
+            
+            GameObject pluginConfigButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "Plugin Configurator", "menu_icon_pluginconfig.png");
+            pluginConfigButton.GetComponent<Button>().onClick.AddListener(() => {
+                mainMenu.SetActive(false);
+                optionsMenu.SetActive(true);
+
+                _ = QuickOpenPluginConfig();
+            });
+            
+            GameObject sandboxButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "Sandbox", "menu_icon_sandbox.png");
+            sandboxButton.GetComponent<Button>().onClick.AddListener(() => {
+                SceneHelper.LoadScene("uk_construct");
+            });
+
+            if (LayerPlugin.IsAngryLevelLoaderInstalled) {
+                GameObject customLevelsButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "Angry Level Loader", "menu_icon_angrylevelloader.png");            
+                customLevelsButton.GetComponent<Button>().onClick.AddListener(() => {
+                    mainMenu.SetActive(false);
+                    optionsMenu.SetActive(true);
+
+                    _ = QuickOpenPluginConfig("angry");
+                });
+            }
+
+            if (LayerPlugin.IsConfiggyInstalled) {
+                GameObject customLevelsButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "Configgy", "menu_icon_configgy.png");            
+                customLevelsButton.GetComponent<Button>().onClick.AddListener(() => {
+                    mainMenu.SetActive(false);
+                    optionsMenu.SetActive(true);
+
+                    _ = QuickOpenConfiggy();
+                });
+            }
+
+            if (LayerPlugin.IsUltrarogueInstalled) {
+                GameObject rogueButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "ULTRAROGUE", "menu_icon_ultrarogue.png");
+               
+                rogueButton.GetComponent<Button>().onClick.AddListener(() => {
+                    mainMenu.SetActive(false);
+                    chapterSelection.SetActive(true);
+
+                    _ = QuickOpenChapter("RogueMode(Clone)");
+                });
+            }
+
+            if (LayerPlugin.IsUltraskinsInstalled) {
+                GameObject skinsOldButton = await FindGameObject("ultraskinsmenubutton(Clone)", false);
+                
+                GameObject skinsButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "ULTRASKINS-GC", "menu_icon_ultraskins.png");
+
+                skinsButton.GetComponent<Button>().onClick = skinsOldButton.GetComponentInChildren<Button>().onClick;
+
+                Destroy(skinsOldButton);
+            }
+
+            quickAccessGrid.transform.localScale = Vector3.one;
+            
+            quickAccessGrid.SetActive(false);
+            
+            await MakeCollapseButton(copyButton.gameObject, sidePanelParent);
+            
+            sw.Stop();
+            LayerPlugin.Log.Log($"Made main menu Quick Access in {sw.ElapsedMilliseconds} ms");
+        }
+        catch (Exception e) {
+            LayerPlugin.Log.Error($"Failed to make main menu Quick Access: {e.Message}");
+        }
+    }
+
+    private async Task QuickOpenPluginConfig(string subConfig = "") {
+        GameObject rail = await FindGameObject("Navigation Rail", true, optionsMenu.transform);
+        GameObject configButton = await FindGameObject("PluginConfiguratorButton(Clone)", true, rail.transform);
+        
+        await Task.Delay(5);
+        
+        configButton.GetComponent<Button>().onClick.Invoke();
+
+        if (subConfig != "") {
+            await Task.Delay(5);
+
+            Transform pages = optionsMenu.transform.Find("Pages");
+
+            Transform page = pages;
+            for (int i = 0; i < pages.childCount; i++) {
+                Transform p = pages.GetChild(i);
+                if (p.gameObject.activeSelf) {
+                    page = p;
+                    break;
+                }
+            }
+
+            Transform list = page.Find("Scroll Rect").Find("Contents");
+            for (int i = 0; i < list.childCount; i++) {
+                GameObject go = list.GetChild(i).gameObject;
+                if (go.activeSelf) {
+                    if (go.GetComponentInChildren<TextMeshProUGUI>().text.ToLower().Contains(subConfig.ToLower())) {
+                        go.transform.Find("Select").GetComponent<Button>().onClick.Invoke();
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task QuickOpenConfiggy() {
+        GameObject rail = await FindGameObject("Navigation Rail", true, optionsMenu.transform);
+        GameObject configButton = await FindGameObject("General(Clone)", true, rail.transform);
+        
+        await Task.Delay(20);
+        
+        configButton.GetComponent<Button>().onClick.Invoke();
+    }
+
+    private async Task QuickOpenChapter(string subConfig) {
+        GameObject chapterButton = await FindGameObject(subConfig, true, chapters.transform);
+        
+        await Task.Delay(5);
+        
+        chapterButton.GetComponent<Button>().onClick.Invoke();
+    }
+
+    private Task MakeCollapseButton(GameObject toClone, Transform parent) {
+        GameObject collapseButton = Instantiate(toClone, parent);
+        collapseButton.SetActive(true);
+        
+        collapseButton.name = "Collapse Quick Access";
+        RectTransform collapseRect = collapseButton.GetOrAddComponent<RectTransform>();
+        collapseRect.offsetMin = new Vector2(375, -205);
+        collapseRect.offsetMax = new Vector2(410, -170);
+        collapseRect.anchorMin = new Vector2(0.5f, 0.5f);
+        collapseRect.anchorMax = new Vector2(0.5f, 0.5f);
+        
+        TextMeshProUGUI t = collapseButton.GetComponentInChildren<TextMeshProUGUI>();
+        RectTransform textRect = t.GetOrAddComponent<RectTransform>();
+        t.text = ">";
+        t.enableWordWrapping = false;
+        t.enableAutoSizing = true;
+        
+        textRect.anchorMin = new Vector2(0.2f, 0.25f);
+        textRect.anchorMax = new Vector2(0.8f, 0.75f);
+            
+        collapseButton.GetComponent<Button>().onClick = new Button.ButtonClickedEvent();
+        collapseButton.GetComponent<Button>().onClick.AddListener(() => {
+            SetQuickAccessCollapsed(!isQuickAccessCollapsed, collapseButton);
+        });
+
+
+        if (isQuickAccessCollapsed && LayerPlugin.Instance.StartUncollapsed.value) {
+            SetQuickAccessCollapsed(false, collapseButton);
+        }
+            
+        ObjectActivateInSequence mainSequence = parent.GetComponent<ObjectActivateInSequence>();
+
+        GameObject[] toActivate = mainSequence.objectsToActivate;
+        Array.Resize(ref toActivate, toActivate.Length + 1);
+        toActivate[^1] = collapseButton;
+        mainSequence.objectsToActivate = toActivate;
+        
+        collapseButton.SetActive(false);
+        
+        return Task.CompletedTask;
+    }
+
+    private void SetQuickAccessCollapsed(bool isCollapsed, GameObject collapseButton) {
+        isQuickAccessCollapsed = isCollapsed;
+        
+        quickAccessGrid.SetActive(!isCollapsed);
+            
+        GridLayoutGroup group = quickAccessGrid.GetComponent<GridLayoutGroup>();
+        float farOffset = (group.cellSize.x + group.spacing.x);
+        float offset = farOffset * (Mathf.FloorToInt((quickAccessGrid.transform.childCount - 1) / 3f) + 1);
+            
+        collapseButton.transform.localPosition += new Vector3(isCollapsed ? -offset : offset, 0, 0);
+            
+        collapseButton.GetComponentInChildren<TextMeshProUGUI>().text = isCollapsed ? ">" : "<";
+
+        LayerPlugin.Instance.StartUncollapsed.value = !isCollapsed;
+    }
+
+    private Task<GameObject> AddQuickAccessButton(GameObject toClone, Transform grid, ObjectActivateInSequence sequence, string text = "Custom", string image = "") {
+        try {
+            GameObject button = Instantiate(toClone, grid);
+            button.SetActive(true);
+
+            button.name = text;
+
+            TextMeshProUGUI t = button.GetComponentInChildren<TextMeshProUGUI>();
+
+            if (image != "") {
+                string pluginDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+                string iconPath = Path.Combine(pluginDir, image);
+
+                if (!File.Exists(iconPath)) {
+                    LayerPlugin.Log.Error($"{image} does not exist");
+                }
+
+                Destroy(t.gameObject);
+                GameObject icon = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+                icon.transform.SetParent(button.transform);
+                icon.transform.localScale = new Vector3(0.5f, 0.5f, 1);
+
+                Image imageComp = icon.GetComponent<Image>();
+                imageComp.raycastTarget = false;
+
+                if (!string.IsNullOrEmpty(iconPath)) {
+//
+                    byte[] bytes = File.ReadAllBytes(iconPath);
+//
+                    if (bytes.Length != 0) {
+//
+                        Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                        texture.LoadImage(bytes);
+//
+                        Sprite sprite = Sprite.Create(
+                            texture,
+                            new Rect(0, 0, texture.width, texture.height),
+                            new Vector2(0.5f, 0.5f)
+                        );
+
+                        imageComp.sprite = sprite;
+                    }
+                }
+
+                RectTransform iconRect = icon.GetOrAddComponent<RectTransform>();
+                iconRect.anchorMin = new Vector2(0.2f, 0.2f);
+                iconRect.anchorMax = new Vector2(0.8f, 0.8f);
+                iconRect.offsetMin = new Vector2(-35f, -35f);
+                iconRect.offsetMax = new Vector2(35f, 35f);
+            }
+            else {
+                RectTransform textRect = t.GetOrAddComponent<RectTransform>();
+                t.text = text;
+                t.enableWordWrapping = false;
+                t.enableAutoSizing = true;
+
+                textRect.anchorMin = new Vector2(0.2f, 0.25f);
+                textRect.anchorMax = new Vector2(0.8f, 0.75f);
+            }
+
+
+            LayoutElement layout = button.GetOrAddComponent<LayoutElement>();
+            RectTransform rectTransform = button.GetOrAddComponent<RectTransform>();
+
+            rectTransform.anchorMin = new Vector2(0f, 0f);
+            rectTransform.anchorMax = new Vector2(1f, 1f);
+
+            layout.preferredWidth = 70f;
+            layout.preferredHeight = 70f;
+
+            GameObject[] toActivate = sequence.objectsToActivate;
+            Array.Resize(ref toActivate, toActivate.Length + 1);
+            toActivate[^1] = button;
+            sequence.objectsToActivate = toActivate;
+
+            TooltipHandler.Instance.SetTooltip(ref button, text);
+            button.GetComponent<Button>().onClick = new Button.ButtonClickedEvent();
+            button.SetActive(false);
+
+            return Task.FromResult(button);
+
+        }
+        catch (Exception e) {
+            LayerPlugin.Log.Error(e.Message);
+            return Task.FromCanceled<GameObject>(default);
+        }
+    }
+    
+    private async Task<GameObject> FindGameObject(string objectName, bool isUI = true, Transform parent = null) {
+        try {
+
+            Transform search;
+            do {
+                if (!parent) parent = canvas.transform;
+                LayerPlugin.Log.LogDebug($"Looking for {objectName} under {parent.name}");
+                search = isUI ? parent.Find(objectName) : GameObject.Find(objectName).transform;
+                if (search == null) {
+                    await Task.Delay(5);
+                }
+            } while (search == null);
+
+            LayerPlugin.Log.LogDebug($"FOUND {objectName}");
+            return search.gameObject;
+        }
+        catch (Exception e) {
+            LayerPlugin.Log.Error(e.Message);
+            throw;
+        }
+    }
 
     private async void RedoLayers() {
         if (!_updatedLayers) {
@@ -129,6 +553,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                                 
                                 button.onClick = new Button.ButtonClickedEvent();
                                 button.onClick.AddListener(() => {
+                                    EventSystem.current.SetSelectedGameObject(null);
                                     chapterSelection.SetActive(false);
                                     chapterBase.SetActive(true);
                                 });
@@ -158,7 +583,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                                     
                                     l.layerNumber = layer.LayerNumber;
                                     l.levelAmount = layer.Missions.Count;
-                                    DebugLog.LogDebug(l.levelAmount + " levels in layer " + l.layerNumber);
+                                    LayerPlugin.Log.LogDebug(l.levelAmount + " levels in layer " + l.layerNumber);
 
                                     l.noSecretMission = layer.SecretMission.LevelNumber == -1;
                                     if (!l.noSecretMission) {
@@ -244,135 +669,289 @@ public class CustomMainMenuManager : MonoBehaviour {
                         }
                     }
                     sw.Stop();
-                    DebugLog.Log($"Loaded Layers in {sw.ElapsedMilliseconds} ms");
+                    LayerPlugin.Log.Log($"Loaded Layers in {sw.ElapsedMilliseconds} ms");
                 }
             }
         }
     }
 
-    private async void RedoChapters() {
-        await Task.Delay(50);
+    private async Task TryRedoChapters() {
+        await Task.Delay(100);
         if (!_updatedChapters) {
             Transform search = canvas.transform.Find("Chapter Select");
             if (search == null) return;
             chapterSelection = search.gameObject;
             if (chapterSelection) {
-                Stopwatch sw = Stopwatch.StartNew();
-                chapters = chapterSelection.transform.Find("Chapters").gameObject;
-
-                Button[] allChapters = chapters.GetComponentsInChildren<Button>(true);
-                List<Button> allButtons = new List<Button>(allChapters);
-                
-                if (allButtons.Count == 0) return;
                 _updatedChapters = true;
-                
-                GameObject primary = chapters.transform.Find("Primary").gameObject;
-                GameObject secondary = chapters.transform.Find("Secondary").gameObject;
-                
-                Destroy(secondary);
-
-                if (LayerPlugin.isBillionNemesisInstalled) {
-                    GameObject DifficultyTitle = chapterSelection.transform.Find("Title (2)").gameObject;
-
-                    String text = DifficultyTitle.GetComponent<TextMeshProUGUI>().text;
-                    text = text.Replace("\n<color=#ff00af>(NEMESIS)</color>", "");
-                    DifficultyTitle.GetComponent<TextMeshProUGUI>().text = text;
-
-                    GameObject preludeButtonOriginal = chapters.transform.Find("Prelude").gameObject;
-                    ChapterSelectButton chapter0 = preludeButtonOriginal.GetComponent<ChapterSelectButton>();
-                    GameObject actIButtonOriginal = chapters.transform.Find("Act I").gameObject;
-                    ChapterSelectButton chapter1 = actIButtonOriginal.GetComponent<ChapterSelectButton>();
-                    GameObject actIiButtonOriginal = chapters.transform.Find("Act II").gameObject;
-                    ChapterSelectButton chapter2 = actIiButtonOriginal.GetComponent<ChapterSelectButton>();
-                    GameObject actIiiButtonOriginal = chapters.transform.Find("Act III").gameObject;
-                    ChapterSelectButton chapter3 = actIiiButtonOriginal.GetComponent<ChapterSelectButton>();
-
-                    Type changedInfoType = AccessTools.TypeByName("BillionNemesis.ChangedInfo");
-
-                    if (changedInfoType != null) {
-                        FieldInfo field = AccessTools.Field(changedInfoType, "ChangedChapters");
-                        object value = field?.GetValue(null);
-
-                        if (value is IEnumerable<string> changedChapters) {
-
-                            if (changedChapters.Contains<string>(chapter0.name)) {
-                                GameObject preludeButton =
-                                    Instantiate(preludeButtonOriginal, chapterSelection.transform);
-                                preludeButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text =
-                                    "<color=#ff00af>[NEMESIS]</color> PRELUDE";
-                                allButtons.Add(preludeButton.GetComponent<Button>());
-                            }
-
-                            if (changedChapters.Contains<string>(chapter1.name)) {
-                                GameObject actIButton = Instantiate(actIButtonOriginal, chapterSelection.transform);
-                                actIButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text =
-                                    "<color=#ff00af>[NEMESIS]</color> ACT I";
-                                allButtons.Add(actIButton.GetComponent<Button>());
-                            }
-
-                            if (changedChapters.Contains<string>(chapter2.name)) {
-                                GameObject actIiButton = Instantiate(actIiButtonOriginal, chapterSelection.transform);
-                                actIiButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text =
-                                    "<color=#ff00af>[NEMESIS]</color> ACT II";
-                                allButtons.Add(actIiButton.GetComponent<Button>());
-                            }
-
-                            if (changedChapters.Contains<string>(chapter3.name)) {
-                                GameObject actIiiButton = Instantiate(actIiiButtonOriginal, chapterSelection.transform);
-                                actIiiButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text =
-                                    "<color=#ff00af>[NEMESIS]</color> ACT III";
-                                allButtons.Add(actIiiButton.GetComponent<Button>());
-                            }
-
-                        }
-                    }
-                }
-
-                //DebugLog.Log(allButtons.Count);
-                DebugLog.LogDebug("LOAD ALL CHAPTERS");
-                await JsonReader.LoadAllChapters(allButtons);
-                
-                DebugLog.LogDebug($"CREATE TITLES [{JsonReader.ChapterCategoriesWithButtons.Keys.Count}]");
-                ChapterTitle previousChapterTitle = null;
-                foreach (string s in JsonReader.ChapterCategoriesWithButtons.Keys) {
-                    GameObject title = Instantiate(primary, chapters.transform);
-                    title.transform.localScale = Vector3.one;
-                    title.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = s;
-                    ChapterTitle chapterTitle = title.AddComponent<ChapterTitle>();
-                    chapterTitle.buttons = JsonReader.ChapterCategoriesWithButtons[s];
-                    if (previousChapterTitle) {
-                        chapterTitle.previous = previousChapterTitle;
-                    }
-
-                    previousChapterTitle = chapterTitle;
-                }
-                Destroy(primary);
-                
-                await SortChapters(chapters);
-
-                ScrollRect rect = CreateChapterScrollView(chapters.GetComponent<RectTransform>(), chapterSelection.transform);
-                
-                rect.normalizedPosition = new Vector2(0, 1);
-                
-                sw.Stop();
-                DebugLog.Log($"Loaded Chapters in {sw.ElapsedMilliseconds} ms");
+                await RedoChapters();
+                chapterSelection.AddComponent<ChapterSelectSorter>();
             }
         }
-        else {
-            if (chapterSelection) {
-                if (chapters) {
-                    Button[] allChapters = chapters.GetComponentsInChildren<Button>(true);
-                    List<Button> allButtons = new List<Button>(allChapters);
-                    if (JsonReader.ChapterNumber != allButtons.Count && allButtons.Count != 0) {
-                        DebugLog.LogDebug($"{JsonReader.ChapterNumber} != {allButtons.Count}");
+        
+        await Task.Delay(100);
+        _ = SortChaptersOnOpen();
+    }
 
-                        await JsonReader.SortAllChapters(allButtons);
-                        await SortChapters(chapters);
-                    }
+    public async Task SortChaptersOnOpen() {
+        if (chapterSelection) {
+            if (chapters) {
+                Button[] allChapters = chapters.GetComponentsInChildren<Button>(true);
+                List<Button> allButtons = new List<Button>(allChapters);
+                if (JsonReader.ChapterNumber != allButtons.Count && allButtons.Count != 0) {
+                    StartCoroutine(SortChaptersCoroutine(allButtons));
                 }
             }
         }
     }
+
+    private IEnumerator SortChaptersCoroutine(List<Button> allButtons) {
+        LayerPlugin.Log.LogDebug($"{JsonReader.ChapterNumber} != {allButtons.Count}");
+
+        Task t1 = JsonReader.SortAllChapters(allButtons);
+        if(!t1.IsCompleted) {
+            yield return new WaitUntil(() => t1.IsCompleted);
+        }
+        
+        Task t2 = SortChapters(chapters);
+        if(!t2.IsCompleted) {
+            yield return new WaitUntil(() => t2.IsCompleted);
+        }
+    }
+
+    private async Task RedoChapters() {
+        Stopwatch sw = Stopwatch.StartNew();
+        try {
+            chapters = chapterSelection.transform.Find("Chapters").gameObject;
+
+            Button[] allChapters = chapters.GetComponentsInChildren<Button>(true);
+            List<Button> allButtons = new List<Button>(allChapters);
+
+            if (allButtons.Count == 0) return;
+
+            GameObject primary = chapters.transform.Find("Primary").gameObject;
+            GameObject secondary = chapters.transform.Find("Secondary").gameObject;
+            GameObject chapterButtonOriginal = await FindGameObject("Sandbox", true, chapters.transform);
+
+            Destroy(secondary);
+            
+            JsonReader.CustomChapterCategories.Clear();
+            JsonReader.CustomChapterCategoryEnables.Clear();
+
+            if (LayerPlugin.IsBillionNemesisInstalled) {
+                LayerPlugin.Log.LogDebug("BILLION NEMESIS");
+                GameObject DifficultyTitle = chapterSelection.transform.Find("Title (2)").gameObject;
+
+                String text = DifficultyTitle.GetComponent<TextMeshProUGUI>().text;
+                text = text.Replace("\n<color=#ff00af>(NEMESIS)</color>", "");
+                DifficultyTitle.GetComponent<TextMeshProUGUI>().text = text;
+
+                Type changedInfoType = AccessTools.TypeByName("BillionNemesis.ChangedInfo");
+
+                if (changedInfoType != null) {
+                    FieldInfo field = AccessTools.Field(changedInfoType, "ChangedLayers");
+                    object value = field?.GetValue(null);
+
+                    const string categoryName = "<color=#ff00af>BILLION NEMESIS</color>";
+
+                    JsonReader.CustomChapterCategoryEnables[categoryName] = NemesisButtonsBehavior.SetEnabled;
+                    
+                    if (value is IEnumerable<string> changedLayers) {
+
+                        List<Button> subChapterList = new List<Button>();
+
+                        if (changedLayers.ToArray().Length > 0) {
+                            Transform originalButton = chapters.transform.Find("Prelude");
+                            
+                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> PRELUDE",
+                                () => {
+                                    NemesisButtonsBehavior.SetEnabled(true);
+                                    originalButton.GetComponent<Button>().onClick.Invoke();
+                                },
+                                originalButton.GetComponent<ChapterSelectButton>().layersInChapter, "Nemesis Prelude");
+                            JsonReader.AddCustomChapterCategory(categoryName, nemesisButton);
+                        }
+
+                        if (changedLayers.ToArray().Length > 1) {
+                            Transform originalButton = chapters.transform.Find("Act I");
+
+                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> ACT I",
+                                () => {
+                                    NemesisButtonsBehavior.SetEnabled(true);
+                                    originalButton.GetComponent<Button>().onClick.Invoke();
+                                },
+                                originalButton.GetComponent<ChapterSelectButton>().layersInChapter, "Nemesis Act I");
+                            JsonReader.AddCustomChapterCategory(categoryName, nemesisButton);
+                        }
+
+                        if (changedLayers.ToArray().Length > 4) {
+                            Transform originalButton = chapters.transform.Find("Act II");
+
+                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> ACT II",
+                                () => {
+                                    NemesisButtonsBehavior.SetEnabled(true);
+                                    originalButton.GetComponent<Button>().onClick.Invoke();
+                                },
+                                originalButton.GetComponent<ChapterSelectButton>().layersInChapter, "Nemesis Act II");
+                            JsonReader.AddCustomChapterCategory(categoryName, nemesisButton);
+                        }
+
+                        if (changedLayers.ToArray().Length > 7) {
+                            Transform originalButton = chapters.transform.Find("Act III");
+
+                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> ACT III",
+                                () => {
+                                    NemesisButtonsBehavior.SetEnabled(true);
+                                    originalButton.GetComponent<Button>().onClick.Invoke();
+                                },
+                                originalButton.GetComponent<ChapterSelectButton>().layersInChapter, "Nemesis Act III");
+                            JsonReader.AddCustomChapterCategory(categoryName, nemesisButton);
+                        }
+
+                    }
+                }
+            }
+            
+
+            if (JsonReader.HasCustomChapters) {
+                LayerPlugin.Log.LogDebug("LOAD CUSTOM CHAPTERS");
+                chapterSelection2 = Instantiate(chapterSelection, chapterSelection.transform.parent);
+
+                chapters2 = chapterSelection2.transform.Find("Chapters").gameObject;
+
+                for (int i = 0; i < chapters2.transform.childCount; i++) {
+                    Destroy(chapters2.transform.GetChild(i).gameObject);
+                }
+                
+                GameObject customChapterButton = Instantiate(chapterButtonOriginal, chapterSelection.transform);
+                customChapterButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "CUSTOM CHAPTERS";
+
+                Button buttonComp = customChapterButton.GetComponent<Button>();
+                buttonComp.onClick = new Button.ButtonClickedEvent();
+
+                buttonComp.onClick.AddListener(() => {
+                    chapterSelection.SetActive(false);
+                    chapterSelection2.SetActive(true);
+                });
+                allButtons.Add(buttonComp);
+                
+                GameObject customChapterBackButton = Instantiate(chapterButtonOriginal, chapters2.transform);
+                customChapterBackButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = "BACK";
+
+                Button backButtonComp = customChapterBackButton.GetComponent<Button>();
+                backButtonComp.onClick = new Button.ButtonClickedEvent();
+
+                backButtonComp.onClick.AddListener(() => {
+                    chapterSelection.SetActive(true);
+                    chapterSelection2.SetActive(false);
+                });
+            }
+
+            //LayerPlugin.Log.Log(allButtons.Count);
+            LayerPlugin.Log.LogDebug("LOAD ALL CHAPTERS");
+            await JsonReader.LoadAllChapters(allButtons);
+
+            LayerPlugin.Log.LogDebug($"CREATE TITLES [{JsonReader.ChapterCategoriesWithButtons.Keys.Count}]");
+            ChapterTitle previousChapterTitle = null;
+            foreach (string s in JsonReader.ChapterCategoriesWithButtons.Keys) {
+                GameObject title = Instantiate(primary, chapters.transform);
+                title.transform.localScale = Vector3.one;
+                title.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = s;
+                ChapterTitle chapterTitle = title.AddComponent<ChapterTitle>();
+                chapterTitle.buttons = JsonReader.ChapterCategoriesWithButtons[s];
+                if (previousChapterTitle) {
+                    chapterTitle.previous = previousChapterTitle;
+                }
+
+                previousChapterTitle = chapterTitle;
+            }
+
+            if (JsonReader.HasCustomChapters) {
+                _ = SortCustomChapters(chapters2, primary);
+            }
+
+            _ = SortChapters(chapters);
+
+            //ScrollRect rect = CreateChapterScrollView(chapters.GetComponent<RectTransform>(), chapterSelection.transform);
+        }
+        catch (Exception e) {
+            LayerPlugin.Log.Error(e.Message);
+            LayerPlugin.Log.Error(e.StackTrace);
+        }
+
+        sw.Stop();
+        LayerPlugin.Log.Log($"Loaded Chapters in {sw.ElapsedMilliseconds} ms");
+    }
+    
+    private GameObject CreateCustomChapterButton(string text, UnityAction onClick, LayerSelect[] layers = null!, string buttonName = "") {
+        
+        string trueButtonName = buttonName == "" ? text.ToLower() : buttonName;
+        LayerPlugin.Log.LogDebug($"MAKING BUTTON {trueButtonName} ({buttonName})");
+        GameObject originalButton = chapters.transform.Find("Prelude").gameObject;
+        
+        GameObject newButton = Instantiate(originalButton);
+        newButton.name = trueButtonName;
+        Button buttonComp = newButton.GetComponent<Button>();
+
+        newButton.GetComponent<MenuActSelect>().enabled = false;
+        
+        LayerPlugin.Log.LogDebug($"MAKING ON CLICK");
+        buttonComp.onClick = new Button.ButtonClickedEvent();
+        buttonComp.onClick.AddListener(onClick);
+        buttonComp.onClick.AddListener(() => {
+            if (chapterSelection2) {
+                chapterSelection2.SetActive(false);
+            }
+        });
+
+        LayerPlugin.Log.LogDebug($"SETTING LAYERS");
+        if (layers != null && layers.Length > 0) {
+            ChapterSelectButton chapterSelectButton = newButton.GetComponent<ChapterSelectButton>();
+            chapterSelectButton.layersInChapter = layers;
+        }
+        
+        LayerPlugin.Log.LogDebug($"SETTING TEXT");
+        newButton.SetActive(true);
+        newButton.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = text;
+        newButton.SetActive(false);
+        
+        return newButton;
+    }
+    
+    private void CreateChaptersScrollView(GameObject scrollView, GameObject parent) {
+        ScrollRect rect = DefineScrollingArea("Chapters", scrollView.GetComponent<RectTransform>(),
+            parent.transform, new ScrollViewParameters() {
+
+                scrollSensitivity = 5,
+                elasticity = 0.1f,
+                preferredElementHeight = 54,
+
+                viewportAnchorMax = new Vector2(1, 1),
+                viewportAnchorMin = new Vector2(0, 0),
+                viewportOffsetMin = new Vector2(0, 0),
+                viewportOffsetMax = new Vector2(0, 0),
+
+                contentAnchorMax = new Vector2(1, 1),
+                contentAnchorMin = new Vector2(0, 0),
+                contentOffsetMin = new Vector2(0, 0),
+                contentOffsetMax = new Vector2(0, 0),
+                contentPivot = new Vector2(0.5f, 1),
+
+                anchorMax = new Vector2(1, 1),
+                anchorMin = new Vector2(0, 0),
+                pivot = new Vector2(0.5f, 0.5f),
+                offsetMin = new Vector2(0, 50),
+                offsetMax = new Vector2(0, -140),
+
+                scrollbarPivot = new Vector2(0, 0.5f),
+                scrollbarAnchorMax = new Vector2(0.5f, 1),
+                scrollbarAnchorMin = new Vector2(0.5f, 0),
+                scrollbarOffsetMax = new Vector2(240, 0),
+                scrollbarOffsetMin = new Vector2(220, 0),
+            });
+
+        rect.normalizedPosition = new Vector2(0, 1);
+    }
+
     private async Task SortChapters(GameObject parent) {
         
         Dictionary<string, Transform> titles = new();
@@ -385,50 +964,30 @@ public class CustomMainMenuManager : MonoBehaviour {
             }
             else {
                 string s = t.GetChild(0).GetComponent<TextMeshProUGUI>().text;
-                if (titles.ContainsKey(s)) {
-                    titles[s] = (t);
-                }
-                else {
-                    titles.Add(s, t);
-                }
+                titles[s] = t;
             }
         }
 
         if (buttons.Count == 0) return;
-        DebugLog.LogDebug($"DETACH FROM [{parent.name} ({parent.transform.parent.name})]");
+        LayerPlugin.Log.LogDebug($"DETACH FROM [{parent.name} ({parent.transform.parent.name})]");
         parent.transform.DetachChildren();
         
         for (int i = 0; i < JsonReader.ChapterCategoriesWithButtons.Keys.Count; i++) {
             string category = JsonReader.ChapterCategoriesWithButtons.Keys.ToArray()[i];
             
+            if(!titles.ContainsKey(category)) continue;
             titles[category].SetParent(parent.transform);
-            DebugLog.LogDebug($"[{category}]");
+            LayerPlugin.Log.LogDebug($"[{category}]");
                     
-            //DebugLog.Log(category);
+            //LayerPlugin.Log.Log(category);
             foreach (Button b in JsonReader.ChapterCategoriesWithButtons[category]) {
                 b.transform.SetParent(parent.transform);
-                DebugLog.LogDebug($"[{b.name}] attached to [{parent.name}]");
-                if (LayerPlugin.isBillionNemesisInstalled) {
-                    if (b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text.ToLower().Contains("nemesis")) {
-                        b.onClick.AddListener(() => {
-                                
-                            if (PluginType != null)
-                            {
-                                FieldInfo field = AccessTools.Field(PluginType, "IsEnabled");
-                                object configToggle = field?.GetValue(null);
+                LayerPlugin.Log.LogDebug($"[{b.name}] attached to [{parent.name}]");
 
-                                if (configToggle != null)
-                                {
-                                    MethodInfo setValue = AccessTools.Method(configToggle.GetType(), "SetValue");
-
-                                    setValue?.Invoke(configToggle, new object[] { true });
-                                }
-                            }
-                            b.GetComponent<ChapterSelectButton>().CheckScore();
-                        });
-                    }
-                }
-                //DebugLog.Log(category + ": " + b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text);
+                b.onClick.AddListener(() => {
+                    EventSystem.current.SetSelectedGameObject(null);
+                });
+                //LayerPlugin.Log.Log(category + ": " + b.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text);
             }
         }
                 
@@ -438,81 +997,75 @@ public class CustomMainMenuManager : MonoBehaviour {
         }
 
         parent.GetComponent<ObjectActivateInSequence>().objectsToActivate = toActivate.ToArray();
-        return;
+
+        if (!_madeChaptersScrollView && chapters && chapterSelection) {
+            CreateChaptersScrollView(chapters, chapterSelection);
+            _madeChaptersScrollView = true;
+        }
     }
 
-    private async void RedoDifficulties() {
-        if (!_updatedDifficulties) {
-            Transform search = canvas.transform.Find("Difficulty Select (1)");
-            //DebugLog.Log("AttemptingDifficultyRedo + " + (search == null) + " + " + canvas.transform.childCount);
-            if (search == null) return;
-            difficultySelection = search.gameObject;
-            if (difficultySelection) {
-                Stopwatch sw = Stopwatch.StartNew();
-                GameObject interactables = difficultySelection.transform.Find("Interactables").gameObject;
-                _updatedDifficulties = true;
+    private Task SortCustomChapters(GameObject parent, GameObject titleBase) {
+        try {
+            if (JsonReader.HasCustomChapters) {
                 
-                ObjectActivateInSequence seq = interactables.GetComponent<ObjectActivateInSequence>();
+                LayerPlugin.Log.LogDebug($"SORTING CUSTOM CHAPTERS");
+                foreach (string s in JsonReader.CustomChapterCategories.Keys) {
+                    GameObject title = Instantiate(titleBase, parent.transform);
+                    title.transform.localScale = Vector3.one;
+                    title.transform.GetChild(0).GetComponent<TextMeshProUGUI>().text = s;
 
-                DifficultySelectButton[] allDifficulties = (DifficultySelectButton[])FindObjectsOfType(typeof(DifficultySelectButton), true);
+                    CustomChapterTitle chapterTitle = title.AddComponent<CustomChapterTitle>();
 
-                await JsonReader.LoadAllDifficulties(allDifficulties);
-                
-                List<GameObject> objectsToActivate = new();
-                GameObject title = interactables.transform.Find("Title").gameObject;
-                GameObject tip = interactables.transform.Find("Assist Tip").gameObject;
-                objectsToActivate.Add(title);
-
-                _difficultyRect = CreateDifficultyScrollView(interactables.transform);
-
-                DifficultyMenuCategoryObject difObj = new DifficultyMenuCategoryObject(interactables);
-                
-                for(int i = 0; i < JsonReader.DifficultyCategoriesWithButtons.Keys.Count; i++) {
-                    string category = JsonReader.DifficultyCategoriesWithButtons.Keys.ToArray()[i];
+                    if (JsonReader.CustomChapterCategoryEnables.Keys.Contains(s)) {
+                        chapterTitle.OnEnableEvent = JsonReader.CustomChapterCategoryEnables[s];
+                    }
                     
-                    GameObject t = difObj.CreateNew(ref objectsToActivate, category, JsonReader.DifficultyCategoriesWithButtons[category]);
-                    t.transform.SetParent(_difficultyRect.content);
-                    t.transform.localScale = new Vector3(1, 1, 1);
-                    t.GetComponent<LayoutElement>().preferredHeight = 90 + (JsonReader.DifficultyCategoriesWithButtons[category].Count * 55);
+                    GameObject last = JsonReader.CustomChapterCategories[s].Last();
+                    CustomChapterButton button = last.AddComponent<CustomChapterButton>();
+                    button.chapterTitle = chapterTitle;
                     
-                    t.GetComponent<RectTransform>().offsetMax += new Vector2(0, 100);
-                    //t.transform.localPosition = new Vector3(-615.15f, 200 - 200 * i, 0);
-                }
-                difObj.Destroy();
-                
-                DebugLog.Log(allDifficulties.Length + " DIFFICULTIES FOUND!");
-                if (allDifficulties.Length <= 6) {
-                    _difficultyRect.verticalScrollbar.gameObject.SetActive(false);
-                    _difficultyRect.scrollSensitivity = 0;
-                    _difficultyRect.vertical = false;
-                    _difficultyRect.verticalScrollbar = null;
-                }
-                
-                objectsToActivate.Add(tip);
-                //objectsToActivate.AddRange(seq.objectsToActivate);
-
-                foreach (GameObject go in seq.objectsToActivate) {
-                    if (!objectsToActivate.Contains(go)) {
-                        Destroy(go);
+                    foreach (GameObject b in JsonReader.CustomChapterCategories[s]) {
+                        LayerPlugin.Log.LogDebug($"SORTED {b.name} into {s}");
+                        b.transform.SetParent(parent.transform);
                     }
                 }
-                seq.objectsToActivate = objectsToActivate.ToArray();
-                
-                LayoutRebuilder.ForceRebuildLayoutImmediate(_difficultyRect.content);
-                _difficultyRect.normalizedPosition = new Vector2(0, 1);
+            
+                List<GameObject> toActivate = new List<GameObject>();
+                for (int i = 0; i < parent.transform.childCount; i++) {
+                    toActivate.Add(parent.transform.GetChild(i).gameObject);
+                }
+                parent.GetComponent<ObjectActivateInSequence>().objectsToActivate = toActivate.ToArray();
+            }
+            
+            Destroy(titleBase);
 
-                
-                sw.Stop();
-                DebugLog.Log($"Loaded Difficulties in {sw.ElapsedMilliseconds} ms");
-                
-                //GameObject text = interactables.transform.Find("Title").gameObject;
-                //
-                //GameObject pageText = Instantiate(text, interactables.transform);
-                //pageText.name = "PageText";
-                //pageText.transform.SetParent(interactables.transform);
-                //pageText.transform.localPosition = new Vector3(-620, -277.5f, 0);
-                //TMP_Text pageTextComponent = pageText.GetComponent<TMP_Text>();
-                //pageTextComponent.fontSize = 24;
+            if (chapters2 && chapterSelection2) {
+                CreateChaptersScrollView(chapters2, chapterSelection2);
+            }
+            
+            return Task.CompletedTask;
+        }
+        catch (Exception e) {
+            LayerPlugin.Log.Error(e.Message);
+            LayerPlugin.Log.Error(e.StackTrace);
+            throw;
+        }
+    }
+
+    private async Task RedoSaves() {
+        await JsonReader.LoadAllSaves();
+        SavesEnabledEditor enabler = saves.AddComponent<SavesEnabledEditor>();
+        enabler.manager = this;
+    }
+
+    private Task TryRedoDifficulties() {
+        if (!_updatedDifficulties) {
+            Transform search = canvas.transform.Find("Difficulty Select (1)");
+            if (search == null) return Task.CompletedTask;
+            difficultySelection = search.gameObject;
+            if (difficultySelection) {
+                _updatedDifficulties = true;
+                StartCoroutine(RedoDifficulties());
             }
         }
         else {
@@ -523,83 +1076,182 @@ public class CustomMainMenuManager : MonoBehaviour {
                 }
             }
         }
+        return Task.CompletedTask;
+    }
+
+    private IEnumerator RedoDifficulties() {
+        Stopwatch sw = Stopwatch.StartNew();
+        GameObject interactables = difficultySelection.transform.Find("Interactables").gameObject;
+
+        ObjectActivateInSequence seq = interactables.GetComponent<ObjectActivateInSequence>();
+
+        DifficultySelectButton[] allDifficulties =
+            (DifficultySelectButton[])FindObjectsOfType(typeof(DifficultySelectButton), true);
+
+        Task loadDifficultiesTask = JsonReader.LoadAllDifficulties(allDifficulties);
+
+        if (!loadDifficultiesTask.IsCompleted) {
+            yield return null;
+        }
+
+        List<GameObject> objectsToActivate = new();
+        GameObject title = interactables.transform.Find("Title").gameObject;
+        GameObject tip = interactables.transform.Find("Assist Tip").gameObject;
+        objectsToActivate.Add(title);
+
+        //_difficultyRect = CreateDifficultyScrollView(interactables.transform);
+        _difficultyRect = DefineScrollingArea("Difficulty", interactables.transform, new ScrollViewParameters() {
+            scrollSensitivity = 5,
+            elasticity = 0.1f,
+
+            viewportAnchorMax = new Vector2(1, 1),
+            viewportAnchorMin = new Vector2(0, 0),
+            viewportOffsetMin = new Vector2(0, 0),
+            viewportOffsetMax = new Vector2(0, 0),
+
+            contentAnchorMax = new Vector2(1, 1),
+            contentAnchorMin = new Vector2(0, 0),
+            contentOffsetMin = new Vector2(24.85f, 0),
+            contentOffsetMax = new Vector2(0, 0),
+            contentPivot = new Vector2(0.5f, 1),
+
+            anchorMax = new Vector2(0, 1),
+            anchorMin = new Vector2(0, 0),
+            pivot = new Vector2(0, 0.5f),
+            offsetMin = new Vector2(0, 50),
+            offsetMax = new Vector2(842, -100),
+
+            scrollbarOffsetMin = new Vector2(-420, 0),
+            scrollbarOffsetMax = new Vector2(-400, 0),
+
+            spacing = 50
+        });
+
+        DifficultyMenuCategoryObject difObj = new DifficultyMenuCategoryObject(interactables);
+
+        for (int i = 0; i < JsonReader.DifficultyCategoriesWithButtons.Keys.Count; i++) {
+            string category = JsonReader.DifficultyCategoriesWithButtons.Keys.ToArray()[i];
+
+            GameObject t = difObj.CreateNew(ref objectsToActivate, category,
+                JsonReader.DifficultyCategoriesWithButtons[category]);
+            t.transform.SetParent(_difficultyRect.content);
+            t.transform.localScale = new Vector3(1, 1, 1);
+            //t.GetComponent<LayoutElement>().preferredHeight = 90 + (JsonReader.DifficultyCategoriesWithButtons[category].Count * 55);
+
+            t.GetComponent<RectTransform>().offsetMax += new Vector2(0, 100);
+            //t.transform.localPosition = new Vector3(-615.15f, 200 - 200 * i, 0);
+        }
+
+        difObj.Destroy();
+
+        LayerPlugin.Log.Log(allDifficulties.Length + " DIFFICULTIES FOUND!");
+        //if (allDifficulties.Length <= 6) {
+        //    _difficultyRect.verticalScrollbar.gameObject.SetActive(false);
+        //    _difficultyRect.scrollSensitivity = 0;
+        //    _difficultyRect.vertical = false;
+        //    _difficultyRect.verticalScrollbar = null;
+        //}
+
+        objectsToActivate.Add(tip);
+        //objectsToActivate.AddRange(seq.objectsToActivate);
+
+        foreach (GameObject go in seq.objectsToActivate) {
+            if (!objectsToActivate.Contains(go)) {
+                Destroy(go);
+            }
+        }
+
+        seq.objectsToActivate = objectsToActivate.ToArray();
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(_difficultyRect.content);
+        _difficultyRect.normalizedPosition = new Vector2(0, 1);
+
+        if (LayerPlugin.Instance.IgnoreUnreleasedLevels.value) {
+            foreach (DifficultySelectButton e in FindObjectsByType<DifficultySelectButton>(FindObjectsInactive.Include,
+                         FindObjectsSortMode.InstanceID)) {
+                _ = e.GetOrAddComponent<DifficultySelectScoreButton>().GetCache();
+            }
+        }
+
+        sw.Stop();
+        LayerPlugin.Log.Log($"Loaded Difficulties in {sw.ElapsedMilliseconds} ms");
+
+        //GameObject text = interactables.transform.Find("Title").gameObject;
+        //
+        //GameObject pageText = Instantiate(text, interactables.transform);
+        //pageText.name = "PageText";
+        //pageText.transform.SetParent(interactables.transform);
+        //pageText.transform.localPosition = new Vector3(-620, -277.5f, 0);
+        //TMP_Text pageTextComponent = pageText.GetComponent<TMP_Text>();
+        //pageTextComponent.fontSize = 24;
     }
 
 
-    public static ScrollRect CreateChapterScrollView(RectTransform content, Transform parent) {
-        ScrollRect scrollRect = CreateScrollView("Chapter", parent);
+    public static ScrollRect DefineScrollingArea(string name, Transform parent, ScrollViewParameters parameters) {
+        ScrollRect scrollRect = CreateScrollView(name, parent);
+        return CreateScrollingArea(scrollRect, parameters);
+    }
+    public static ScrollRect DefineScrollingArea(string name, RectTransform content, Transform parent, ScrollViewParameters parameters) {
+        ScrollRect scrollRect = CreateScrollView(name, parent);
         scrollRect.content = content;
+        
         scrollRect.content.transform.SetParent(scrollRect.viewport.transform, false);
-
         ContentSizeFitter fitter = scrollRect.content.gameObject.AddComponent<ContentSizeFitter>();
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        
+        return CreateScrollingArea(scrollRect, parameters);
+    }
 
-        for (int i = 0; i < scrollRect.content.childCount; i++) {
-            GameObject go = scrollRect.content.transform.GetChild(i).gameObject;
-            LayoutElement e = go.AddComponent<LayoutElement>();
-            e.preferredHeight = 54;
+    private static ScrollRect CreateScrollingArea(ScrollRect scrollRect, ScrollViewParameters parameters) {
+
+        if (parameters.preferredElementHeight != 0) {
+            for (int i = 0; i < scrollRect.content.childCount; i++) {
+                GameObject go = scrollRect.content.transform.GetChild(i).gameObject;
+                LayoutElement e = go.AddComponent<LayoutElement>();
+                e.preferredHeight = parameters.preferredElementHeight;
+            }
         }
         
-        scrollRect.scrollSensitivity = 5;
-        scrollRect.elasticity = 0.1f;
+        scrollRect.scrollSensitivity = parameters.scrollSensitivity;
+        scrollRect.elasticity = parameters.elasticity;
         
-        scrollRect.viewport.anchorMax = new Vector2(1, 1);
-        scrollRect.viewport.anchorMin = new Vector2(0, 0);
-        scrollRect.viewport.offsetMin = new Vector2(0, 0);
-        scrollRect.viewport.offsetMax = new Vector2(0, 0);
+        scrollRect.viewport.anchorMin = parameters.viewportAnchorMin;
+        scrollRect.viewport.anchorMax = parameters.viewportAnchorMax;
+        scrollRect.viewport.offsetMin = parameters.viewportOffsetMin;
+        scrollRect.viewport.offsetMax = parameters.viewportOffsetMax;
         
-        scrollRect.content.anchorMax = new Vector2(1, 1);
-        scrollRect.content.anchorMin = new Vector2(0, 0);
-        scrollRect.content.offsetMin = new Vector2(0, 0);
-        scrollRect.content.offsetMax = new Vector2(0, 0);
-        scrollRect.content.pivot = new Vector2(0.5f, 1);
+        scrollRect.content.anchorMin = parameters.contentAnchorMin;
+        scrollRect.content.anchorMax = parameters.contentAnchorMax;
+        scrollRect.content.offsetMin = parameters.contentOffsetMin;
+        scrollRect.content.offsetMax = parameters.contentOffsetMax;
+        scrollRect.content.pivot = parameters.contentPivot;
         
         RectTransform scrollRectTransform = scrollRect.GetComponent<RectTransform>();
-        scrollRectTransform.anchorMax = new Vector2(1, 1);
-        scrollRectTransform.anchorMin = new Vector2(0, 0);
-        scrollRectTransform.pivot = new Vector2(0.5f, 0.5f);
-        scrollRectTransform.offsetMin = new Vector2(0, 50);
-        scrollRectTransform.offsetMax = new Vector2(0, -150);
-        scrollRectTransform.sizeDelta = new Vector2(0, -200);
+        scrollRectTransform.anchorMax = parameters.anchorMax;
+        scrollRectTransform.anchorMin = parameters.anchorMin;
+        scrollRectTransform.pivot = parameters.pivot;
+        scrollRectTransform.offsetMin = parameters.offsetMin;
+        scrollRectTransform.offsetMax = parameters.offsetMax;
+        //scrollRectTransform.sizeDelta = new Vector2(842, -150);
 
         RectTransform scrollbarRect = scrollRect.verticalScrollbar.GetComponent<RectTransform>();
         
-        scrollbarRect.pivot = new Vector2(0, 0.5f);
-        scrollbarRect.anchorMin = new Vector2(0.5f, 0);
-        scrollbarRect.anchorMax = new Vector2(0.5f, 1);
-        scrollbarRect.offsetMax = new Vector2(240, 0);
-        scrollbarRect.offsetMin = new Vector2(220, 0);
+        if(parameters.scrollbarAnchorMin != Vector2.zero || parameters.scrollbarAnchorMax != Vector2.zero) {
+            scrollbarRect.anchorMin = parameters.scrollbarAnchorMin;
+            scrollbarRect.anchorMax = parameters.scrollbarAnchorMax;
+        }
 
-        return scrollRect;
-    }
-    public static ScrollRect CreateDifficultyScrollView(Transform parent) {
-        ScrollRect scrollRect = CreateScrollView("Difficulty", parent);
+        if (parameters.scrollbarPivot != Vector2.zero) {
+            scrollbarRect.pivot = parameters.scrollbarPivot;
+        }
         
-        scrollRect.scrollSensitivity = 5;
-        scrollRect.elasticity = 0.1f;
-        
-        scrollRect.viewport.anchorMax = new Vector2(1, 1);
-        scrollRect.viewport.anchorMin = new Vector2(0, 0);
-        scrollRect.viewport.offsetMin = new Vector2(0, 0);
-        scrollRect.viewport.offsetMax = new Vector2(0, 0);
-        
-        scrollRect.content.anchorMax = new Vector2(1, 1);
-        scrollRect.content.anchorMin = new Vector2(0, 0);
-        scrollRect.content.offsetMin = new Vector2(24.85f, 0);
-        scrollRect.content.offsetMax = new Vector2(0, 0);
-        
-        RectTransform scrollRectTransform = scrollRect.GetComponent<RectTransform>();
-        scrollRectTransform.anchorMax = new Vector2(0, 1);
-        scrollRectTransform.anchorMin = new Vector2(0, 0);
-        scrollRectTransform.pivot = new Vector2(0, 0.5f);
-        scrollRectTransform.offsetMin = new Vector2(0, 50);
-        scrollRectTransform.offsetMax = new Vector2(842, -100);
-        scrollRectTransform.sizeDelta = new Vector2(842, -150);
+        scrollbarRect.offsetMin = parameters.scrollbarOffsetMin;
+        scrollbarRect.offsetMax = parameters.scrollbarOffsetMax;
 
-        RectTransform scrollbarRect = scrollRect.verticalScrollbar.GetComponent<RectTransform>();
-        
-        scrollbarRect.offsetMin = new Vector2(-420, 0);
-        scrollbarRect.offsetMax = new Vector2(-400, 0);
+        VerticalLayoutGroup layout = scrollRect.content.GetComponent<VerticalLayoutGroup>();
+        if (parameters.spacing >= 0) {
+            layout.spacing = parameters.spacing;
+        }
         
         return scrollRect;
     }
@@ -629,13 +1281,14 @@ public class CustomMainMenuManager : MonoBehaviour {
         layout.padding.bottom = 0;
         layout.padding.left = 2;
         layout.padding.right = 2;
+        layout.childAlignment = TextAnchor.UpperLeft;
 
         ContentSizeFitter fitter = content.AddComponent<ContentSizeFitter>();
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         Scrollbar? instance = FindObjectsOfType(typeof(Scrollbar), true).Where(e => e.name == "Scrollbar (1)").FirstOrDefault() as Scrollbar;
         if (!instance.gameObject) {
-            LayerPlugin.Log.LogError("NO SCROLLBAR FOUND");
+            LayerPlugin.Log.Error("NO SCROLLBAR FOUND");
         }
         GameObject scrollbarGO = Instantiate(instance.gameObject);
         scrollbarGO.transform.SetParent(root.transform, false);
@@ -648,6 +1301,9 @@ public class CustomMainMenuManager : MonoBehaviour {
         scrollRect.verticalScrollbar = scrollbar;
         scrollRect.vertical = true;
         scrollRect.horizontal = false;
+        scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+        scrollRect.movementType = ScrollRect.MovementType.Clamped;
+        scrollRect.elasticity = 0;
 
         return scrollRect;
     }

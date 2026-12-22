@@ -6,29 +6,55 @@ using HarmonyLib;
 using Steamworks;
 using UnityEngine;
 using PluginConfig.API;
+using PluginConfig.API.Fields;
 using UltrakillLayerConfigurator.Data;
 using UltrakillLayerConfigurator.Patches;
 using UltrakillLayerConfigurator.Scripts;
+using UltrakillModLib;
 using UnityEngine.UI;
 
 
 namespace UltrakillLayerConfigurator {
 
-    [BepInPlugin("net.zephyr.ultrakill.LayerConfigurator", "Layer Configurator", "0.1.0")]
+    [BepInPlugin("net.zephyr.ultrakill.LayerConfigurator", "Menu Cleaner", "1.3.0")]
     [BepInDependency("billy.billionnemesis", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.github.end-4.thornClient", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("com.eternalUnion.angryLevelLoader", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("net.zephyr.ultrakill.GOOPYlib", BepInDependency.DependencyFlags.HardDependency)]
     public class LayerPlugin : BaseUnityPlugin {
-        internal static ManualLogSource Log = null!;
+        internal static DebugLog Log = null!;
 
         private PluginConfigurator config;
 
         public const string ModName = "Zephyr's Menu Cleaner";
         public const string ModPath = "net.zephyr.ultrakill.LayerConfigurator";
         
+        public static string BaseConfigSavePath {
+            get {
+                string earlyPath = SystemInfo.deviceType == DeviceType.Desktop ? Directory.GetParent(Application.dataPath).FullName : Application.persistentDataPath;
+                return earlyPath + @"\BepInEx\config\MenuCleanerConfig";
+            }
+        }
+
+        public static readonly int JsonVersions = 1;
+
+        public BoolField IgnoreUnreleasedLevels;
+        public BoolField StartUncollapsed;
         
+        private const string IgnoreUnreleasedLevelsName = "Ignore RANKS from Unreleased Levels";
+        private const string StartUncollapsedName = "Quick Access starts uncollapsed";
         private const string ConfigLocationButtonName = "Open CONFIG Folder";
         private const string FeedbackButtonName = "Send FEEDBACK / REPORT BUG (discord)";
         
-        public static bool isBillionNemesisInstalled;
+        public static bool IsBillionNemesisInstalled;
+        public static bool IsUltraStatsInstalled;
+        public static bool IsStrayModeInstalled;
+        public static bool IsUltraskinsInstalled;
+        public static bool IsUltrarogueInstalled;
+        public static bool IsAngryLevelLoaderInstalled;
+        public static bool IsConfiggyInstalled;
+        
+        public static bool IsTitleScreenQuickAccessInstalled;
 
         public static LayerPlugin Instance { get; private set; } = null!;
 
@@ -45,6 +71,7 @@ namespace UltrakillLayerConfigurator {
             var harmony = new Harmony(ModPath);
             
             harmony.CreateClassProcessor(typeof(ChapterSelectButtonPatch)).Patch();
+            harmony.CreateClassProcessor(typeof(LayerSelectPatch)).Patch();
             harmony.CreateClassProcessor(typeof(DifficultySelectButtonPatch)).Patch();
             harmony.CreateClassProcessor(typeof(GearCheckEnablerPatch)).Patch();
             harmony.CreateClassProcessor(typeof(GetMissionName)).Patch();
@@ -54,34 +81,52 @@ namespace UltrakillLayerConfigurator {
                 harmony.CreateClassProcessor(typeof(BillionRankStuffPatch)).Patch();
             }
             
-            Log = Logger;
-            
-            DebugLog.WriteLine("The goop is in the bag.", ConsoleColor.DarkCyan);
+            Log = new DebugLog(ModName, ConsoleColor.DarkCyan, false);
+            Log.Log("The goop is in the bag.");
         }
 
         private void Start() {
-            isBillionNemesisInstalled = Chainloader.PluginInfos.ContainsKey("billy.billionnemesis");
-            if (isBillionNemesisInstalled) {
-                Log.LogMessage("BILLION NEMESIS is ACTIVE");
-            }
-            
-            
-            foreach (string s in Chainloader.PluginInfos.Keys) {
-                PluginInfo info = Chainloader.PluginInfos[s];
-                string loc = info.Location;
-                string file = Path.GetFileName(loc);
-                loc = loc.Replace(file, "");
-                loc += "data\\";
-                
-                if(!Directory.Exists(loc)) continue;
-                DebugLog.LogDebug($"FILE PATH: {loc} \n EXISTS");
-                
-                string[] paths = Directory.GetFiles(loc, "*.json", SearchOption.AllDirectories);
-                
-                foreach (string p in paths) {
-                    JsonReader.RegisterFullPath(s, p);
+            if (false) {
+                foreach(String s in Chainloader.PluginInfos.Keys) {
+                    Log.Log($"PLUGIN: {s}");
                 }
             }
+            
+            IsBillionNemesisInstalled = Chainloader.PluginInfos.ContainsKey("billy.billionnemesis");
+            if (IsBillionNemesisInstalled) {
+                Log.Log("Supported mod active: BILLION NEMESIS");
+            }
+            IsUltraStatsInstalled = Chainloader.PluginInfos.ContainsKey("atom.ultrastats");
+            if (IsUltraStatsInstalled) {
+                Log.Log("Supported mod active: ULTRASTATS");
+            }
+            IsStrayModeInstalled = Chainloader.PluginInfos.ContainsKey("plonk.straymode");
+            if (IsStrayModeInstalled) {
+                Log.Log("Supported mod active: STRAYMODE");
+            }
+            IsUltraskinsInstalled = Chainloader.PluginInfos.ContainsKey("ultrakill.UltraSkins.bobthecorn");
+            if (IsUltraskinsInstalled) {
+                Log.Log("Supported mod active: ULTRASKINS_GC");
+            }
+            IsUltrarogueInstalled = Chainloader.PluginInfos.ContainsKey("com.bananastudio.ultrarogue");
+            if (IsUltrarogueInstalled) {
+                Log.Log("Supported mod active: ULTRAROGUE");
+            }
+            IsAngryLevelLoaderInstalled = Chainloader.PluginInfos.ContainsKey("com.eternalUnion.angryLevelLoader");
+            if (IsAngryLevelLoaderInstalled) {
+                Log.Log("Supported mod active: ANGRY LEVEL LOADER");
+            }
+            IsConfiggyInstalled = Chainloader.PluginInfos.ContainsKey("Hydraxous.ULTRAKILL.Configgy");
+            if (IsConfiggyInstalled) {
+                Log.Log("Supported mod active: CONFIGGY");
+            }
+            
+            IsTitleScreenQuickAccessInstalled = Chainloader.PluginInfos.ContainsKey("com.github.end-4.titleScreenQuickAccess");
+            if (IsTitleScreenQuickAccessInstalled) {
+                Log.Error("Unsupported mod active: TITLE SCREEN QUICK ACCESS");
+            }
+
+            JsonReader.RegisterPaths();
         }
 
         private void Update() {
@@ -111,13 +156,26 @@ namespace UltrakillLayerConfigurator {
         private void CreateConfig() {
             config = PluginConfigurator.Create(ModName, ModPath);
             SetIcon();
+
+            IgnoreUnreleasedLevels = new BoolField(config.rootPanel, IgnoreUnreleasedLevelsName, "ignore_unreleased", false);
+            IgnoreUnreleasedLevels.postValueChangeEvent += value => {
+                Log.Log($"IgnoreUnreleasedLevels: {value}");
+                if (value) {
+                    foreach (DifficultySelectButton e in FindObjectsByType<DifficultySelectButton>(
+                                 FindObjectsInactive.Include,
+                                 FindObjectsSortMode.InstanceID)) {
+                        _ = e.GetOrAddComponent<DifficultySelectScoreButton>().GetCache();
+                    }
+                }
+            };
+            
+            StartUncollapsed = new BoolField(config.rootPanel, StartUncollapsedName, "start_uncollapsed", false);
             
             ConfigPanel configLocationButton = new ConfigPanel(config.rootPanel, ConfigLocationButtonName, "feedback_button", ConfigPanel.PanelFieldType.BigButton);
             
             configLocationButton.onPannelOpenEvent += e => {
-                string pluginDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-                string filePath = Path.Combine(pluginDir, "data/");
-                Application.OpenURL(filePath);
+                Directory.CreateDirectory(Path.GetDirectoryName(BaseConfigSavePath));
+                Application.OpenURL(BaseConfigSavePath);
                 configLocationButton.ClosePanel();
             };
             

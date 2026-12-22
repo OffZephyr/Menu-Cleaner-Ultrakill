@@ -9,9 +9,9 @@ public class GetMissionNamePatch {
     [HarmonyPrefix]
     [HarmonyPatch(nameof(GetMissionName.GetMission))]
     public static bool GetMissionPrefix(int missionNum, ref string __result) {
-        DebugLog.LogDebug("HEELLLOOOOO");
+        LayerPlugin.Log.LogDebug("HEELLLOOOOO");
         if (CustomMainMenuManager.NameCache.ContainsKey(missionNum)) {
-            DebugLog.LogDebug(CustomMainMenuManager.NameCache[missionNum]);
+            LayerPlugin.Log.LogDebug(CustomMainMenuManager.NameCache[missionNum]);
             __result = CustomMainMenuManager.NameCache[missionNum];
             return false;
         }

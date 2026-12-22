@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("UltrakillLayerConfigurator")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+98ffb30681c4a473fb602eb6e0156488686dee0f")]
 [assembly: System.Reflection.AssemblyProductAttribute("UltrakillLayerConfigurator")]
 [assembly: System.Reflection.AssemblyTitleAttribute("UltrakillLayerConfigurator")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
