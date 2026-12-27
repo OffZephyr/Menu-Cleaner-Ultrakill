@@ -6,6 +6,9 @@
         <Nullable>enable</Nullable>
         <LangVersion>10</LangVersion>
         <RootNamespace>UltrakillDifficultyLeaderboard</RootNamespace>
+        <DebugType>embedded</DebugType>
+        <PathMap>$(MSBuildProjectDirectory)=MenuCleaner</PathMap>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
     <ItemGroup>
@@ -23,6 +26,9 @@
       </Reference>
       <Reference Include="BepInEx.Harmony">
         <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\core\BepInEx.Harmony.dll</HintPath>
+      </Reference>
+      <Reference Include="BepInEx.MuteInBackground">
+        <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\plugins\Unknown-UltrakillLayerConfigurator\BepInEx.MuteInBackground.dll</HintPath>
       </Reference>
       <Reference Include="BepInEx.Preloader">
         <HintPath>..\..\..\PROGRAMS\r2modsmanPlus-local\ULTRAKILL\profiles\leaderboardsorting\BepInEx\core\BepInEx.Preloader.dll</HintPath>

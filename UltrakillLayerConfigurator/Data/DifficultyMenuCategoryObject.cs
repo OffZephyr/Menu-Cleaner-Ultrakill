@@ -49,7 +49,7 @@ public class DifficultyMenuCategoryObject {
         template.transform.localScale = new Vector3(1, 1, 1);
     }
 
-    public GameObject CreateNew(ref List<GameObject> toAppear, string category, List<DifficultySelectButton> buttons) {
+    public GameObject CreateNew(ref HashSet<GameObject> toAppear, string category, List<DifficultySelectButton> buttons) {
         
         if (template == null)
         {
@@ -120,14 +120,13 @@ public class DifficultyMenuCategoryObject {
         toAppear.Add(line1.gameObject);
         foreach (DifficultySelectButton button in buttons) {
             toAppear.Add(button.gameObject);
-            button.gameObject.SetActive(false);
+            //button.gameObject.SetActive(false);
 
             button.GetComponent<Button>().onClick.AddListener(() => {
                 EventSystem.current.SetSelectedGameObject(null);
             });
 
-            DifficultySelectScoreButton s = button.GetOrAddComponent<DifficultySelectScoreButton>();
-            //s.StartCoroutine(s.GetCache());
+            button.GetOrAddComponent<DifficultySelectScoreButton>();
         }
         toAppear.Add(line2_2.gameObject);
         

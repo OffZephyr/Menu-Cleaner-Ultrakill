@@ -16,6 +16,7 @@ public static class JsonReader {
     public const string ChapterTag = "chapters";
     public const string LayerTag = "layers";
     public const string SavesTag = "saveslots";
+    public const string ColorsTag = "colors";
 
     private static Dictionary<string, List<string>> SavesCategories = new Dictionary<string, List<string>>();
     private static Dictionary<string, List<string>> ChapterCategories = new Dictionary<string, List<string>>();
@@ -26,6 +27,14 @@ public static class JsonReader {
     public static Dictionary<string, List<DifficultySelectButton>> DifficultyCategoriesWithButtons = new Dictionary<string, List<DifficultySelectButton>>();
     public static Dictionary<string, UnityAction<bool>> CustomChapterCategoryEnables = new Dictionary<string, UnityAction<bool>>();
     public static Dictionary<string, ChapterEntry> ChapterDefinitions = new Dictionary<string, ChapterEntry>();
+    
+    private static Dictionary<string, Color> DifficultyColors = new Dictionary<string, Color>();
+    private static Dictionary<string, Color> ChapterColors = new Dictionary<string, Color>();
+    private static Dictionary<string, Color> LayerColors = new Dictionary<string, Color>();
+    private static Dictionary<string, Color> LevelColors = new Dictionary<string, Color>();
+    public static Color DefaultPRankColor = new(1.0f, 0.686f, 0.0f, 1.0f);
+    public static Color DefaultNormalColor = Color.white;
+    public static Color DefaultLayerBackColor = new(0.0f, 0.0f, 0.0f, 0.35f);
 
     public static bool HasCustomChapters => CustomChapterCategories.Count > 0;
     
@@ -107,9 +116,9 @@ public static class JsonReader {
     }
     
     public static async Task LoadAllSaves() {
-
-        await ClearChapterCheck();
-
+        
+        await ClearSavesCheck();
+        
         if (SavesCategories.Count == 0) {
 
             if (FirstPaths.ContainsKey(SavesTag)) {
@@ -129,7 +138,58 @@ public static class JsonReader {
         foreach (var category in SavesCategories) {
             totalSaves += category.Value.Count;
         }
-        LayerPlugin.Log.LogDebug($"{SavesCategories.Keys.Count} CATEGORIES and {totalSaves} SAVES FOUND IN JSONS!");
+        LayerPlugin.Log.Log($"{SavesCategories.Keys.Count} CATEGORIES and {totalSaves} SAVES FOUND IN JSONS!");
+    }
+    public static async Task LoadAllColors() {
+        
+        if (FirstPaths.ContainsKey(ColorsTag)) {
+            foreach (string path in FirstPaths[ColorsTag]) {
+                await LoadColors(path);
+            }
+        }
+
+        if (RegisteredPaths.ContainsKey(ColorsTag)) {
+            foreach (string path in RegisteredPaths[ColorsTag]) {
+                await LoadColors(path);
+            }
+        }
+        
+        int totalColorCategories = 0;
+        
+        totalColorCategories += DifficultyColors.Count;
+        totalColorCategories += ChapterColors.Count;
+        totalColorCategories += LayerColors.Count;
+        totalColorCategories += LevelColors.Count;
+        
+        LayerPlugin.Log.LogDebug($"{totalColorCategories} CUSTOM P-RANK COLOR ENTRIES FOUND IN JSONS!");
+    }
+
+    public static Color GetColorForDifficultyName(string name) {
+        return GetColorForName(DifficultyColors, name);
+    }
+    public static Color GetColorForChapterName(string name) {
+        return GetColorForName(ChapterColors, name);
+    }
+    public static Color GetColorForLayerName(string name) {
+        return GetColorForName(LayerColors, name);
+    }
+    public static Color GetColorForLevelName(string name) {
+        return GetColorForName(LevelColors, name);
+    }
+
+    private static Color GetColorForName(Dictionary<string, Color> dictionary, string name) {
+        if (dictionary.TryGetValue(name, out var forName)) {
+            return forName;
+        }
+        
+        foreach (string entry in dictionary.Keys) {
+            //LayerPlugin.Log.LogDebug($"does {name.ToLower()} contain {entry.ToLower()}");
+            if (name.ToLower().Contains(entry.ToLower())) {
+                return dictionary[entry];
+            }
+        }
+        
+        return DefaultPRankColor;
     }
     public static async Task SortAllSaves(List<SlotRowPanel> buttons) {
         LayerPlugin.Log.LogDebug($"SORTING SAVES");
@@ -143,6 +203,7 @@ public static class JsonReader {
 
             foreach (string category in SavesCategories.Keys) {
                 foreach (string entry in SavesCategories[category]) {
+                    LayerPlugin.Log.LogDebug($"Handling {entry} in {category}");
                     List<SlotRowPanel> savesToSort = new List<SlotRowPanel>(buttons);
                     foreach (SlotRowPanel button in buttons) {
                         string name = button.transform.Find("Slot Text").GetComponent<TextMeshProUGUI>().text.ToLower();
@@ -216,6 +277,17 @@ public static class JsonReader {
         }
     }
 
+    public static async Task ClearSavesCheck() {
+        foreach (string category in SavesCategoriesWithButtons.Keys) {
+            for (int i = 0; i < SavesCategoriesWithButtons[category].Count; i++) {
+                if (SavesCategoriesWithButtons[category][i] == null) {
+                    SavesCategoriesWithButtons.Clear();
+                    return;
+                }
+            }
+        }
+    }
+
     public static async Task LoadAllDifficulties(DifficultySelectButton[] allDifficulties) {
         List<DifficultySelectButton> difficulties = new List<DifficultySelectButton>(allDifficulties);
 
@@ -283,7 +355,7 @@ public static class JsonReader {
             CopyNewConfigOver(path, newPath);
         }
 
-        string json = File.ReadAllText(newPath);
+        string json = await File.ReadAllTextAsync(newPath);
 
         EntryDatabase? db = JsonConvert.DeserializeObject<EntryDatabase>(json);
 
@@ -304,6 +376,37 @@ public static class JsonReader {
             }
         }
         return categories;
+    }
+
+    private static async Task LoadColors(string path)
+    {
+        string newPath = Path.Combine(LayerPlugin.BaseConfigSavePath, Path.GetFileNameWithoutExtension(path) + ".json");
+        if (!File.Exists(newPath))
+        {
+            LayerPlugin.Log.Warn($"JSON file not found, creating: {newPath}");
+            CopyNewConfigOver(path, newPath);
+        }
+
+        string json = await File.ReadAllTextAsync(newPath);
+
+        ColorEntryBase? db = JsonConvert.DeserializeObject<ColorEntryBase>(json);
+
+        if (db != null) {
+            if (db.version < LayerPlugin.JsonVersions) {
+                LayerPlugin.Log.Warn($"JSON file outdated, please update: {newPath}");
+            }
+            
+            foreach (ChapterColorsEntry category in db.list) {
+                switch (db.tag) {
+                    case "difficulties": DifficultyColors[category.name.ToLower()] = category.GetPRankColor(); break;
+                    case "chapters": ChapterColors[category.name.ToLower()] = category.GetPRankColor(); break;
+                    case "layers": LayerColors[category.name.ToLower()] = category.GetPRankColor(); break;
+                    case "levels": LevelColors[category.name.ToLower()] = category.GetPRankColor(); break;
+                }
+                
+                LayerPlugin.Log.LogDebug($"{category.name} ({db.tag}) HAS A CUSTOM P-RANK COLOR");
+            }
+        }
     }
 
     private static void CopyNewConfigOver(string path, string newPath) {
@@ -347,6 +450,9 @@ public static class JsonReader {
         }
         else if (path.Contains(SavesTag + ".json")) {
             key = SavesTag;
+        }
+        else if (path.Contains(ColorsTag + ".json")) {
+            key = ColorsTag;
         }
         else {
             return;

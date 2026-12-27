@@ -23,7 +23,7 @@ public class CustomMainMenuManager : MonoBehaviour {
     private GameObject gameController;
     private GameObject mainMenu;
     private GameObject difficultySelection;
-    private GameObject chapterSelection;
+    public GameObject chapterSelection;
     private GameObject chapters;
     private GameObject chapterSelection2;
     private GameObject chapters2;
@@ -57,6 +57,9 @@ public class CustomMainMenuManager : MonoBehaviour {
     public static readonly Dictionary<LayerSelect, Color> LayerBaseColorCache = new Dictionary<LayerSelect, Color>();
     public static readonly Dictionary<LevelSelectPanel, Color> LevelBaseColorCache = new Dictionary<LevelSelectPanel, Color>();
 
+    public delegate string MakeSavePath(int lvl);
+    public MakeSavePath CurrentSavePath = lvl => "" + lvl;
+    public UnityAction SavePathPreAction = () => {};
     public bool isQuickAccessCollapsed = true;
     
     public static void Create() {
@@ -87,6 +90,9 @@ public class CustomMainMenuManager : MonoBehaviour {
         saves = canvas.transform.Find("OptionsMenu").Find("Save Slots").gameObject;
         gameController = GameObject.Find("GameController");
         JsonReader.ChapterNumber = 999;
+        JsonReader.SavesNumber = 999;
+
+        ResetCurrentPath();
         
         _ = StartRedoing();
     }
@@ -95,11 +101,12 @@ public class CustomMainMenuManager : MonoBehaviour {
         await Task.Delay(Mathf.FloorToInt(Time.deltaTime * 1000f));
         
         if (canvas != null) {
-            if (LayerPlugin.IsAngryLevelLoaderInstalled) {
+            if (LayerPlugin.ModAngryLevelLoader.IsModActive) {
                 GameObject search1 = await FindGameObject("Chapter Select");
                 GameObject search2 = await FindGameObject("Chapters", true, search1.transform);
                 GameObject search3 = await FindGameObject("CustomLevels(Clone)", true, search2.transform);
             }
+            
             _ = TryRedoDifficulties();
             _ = TryRedoChapters();
             _ = TryRedoMainMenu();
@@ -112,7 +119,7 @@ public class CustomMainMenuManager : MonoBehaviour {
     }
 
     private async Task TryRedoMainMenu() {
-        if (!_updatedStrayMode && LayerPlugin.IsStrayModeInstalled && LayerPlugin.IsUltraStatsInstalled) {
+        if (!_updatedStrayMode && LayerPlugin.ModStrayMode.IsModActive && LayerPlugin.ModUltraStats.IsModActive) {
             StartCoroutine(RedoStrayMode());
             _updatedStrayMode = true;
         }
@@ -166,8 +173,8 @@ public class CustomMainMenuManager : MonoBehaviour {
     }
 
     private async Task RedoQuickAccess() {
-        if (LayerPlugin.IsTitleScreenQuickAccessInstalled) {
-            LayerPlugin.Log.Error($"Unable to load Quick Access buttons while the 'Title Screen Quick Access' mod is active.");
+        if (LayerPlugin.ModTitleScreenQuickAccess.IsModActive) {
+            LayerPlugin.Log.WriteLine($"Unable to load Quick Access buttons while the 'Title Screen Quick Access' mod is active.", ConsoleColor.DarkRed);
             return;
         }
         
@@ -225,7 +232,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                 SceneHelper.LoadScene("uk_construct");
             });
 
-            if (LayerPlugin.IsAngryLevelLoaderInstalled) {
+            if (LayerPlugin.ModAngryLevelLoader.IsModActive) {
                 GameObject customLevelsButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "Angry Level Loader", "menu_icon_angrylevelloader.png");            
                 customLevelsButton.GetComponent<Button>().onClick.AddListener(() => {
                     mainMenu.SetActive(false);
@@ -235,7 +242,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                 });
             }
 
-            if (LayerPlugin.IsConfiggyInstalled) {
+            if (LayerPlugin.ModConfiggy.IsModActive) {
                 GameObject customLevelsButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "Configgy", "menu_icon_configgy.png");            
                 customLevelsButton.GetComponent<Button>().onClick.AddListener(() => {
                     mainMenu.SetActive(false);
@@ -245,7 +252,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                 });
             }
 
-            if (LayerPlugin.IsUltrarogueInstalled) {
+            if (LayerPlugin.ModUltraRogue.IsModActive) {
                 GameObject rogueButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "ULTRAROGUE", "menu_icon_ultrarogue.png");
                
                 rogueButton.GetComponent<Button>().onClick.AddListener(() => {
@@ -256,7 +263,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                 });
             }
 
-            if (LayerPlugin.IsUltraskinsInstalled) {
+            if (LayerPlugin.ModUltraSkins.IsModActive) {
                 GameObject skinsOldButton = await FindGameObject("ultraskinsmenubutton(Clone)", false);
                 
                 GameObject skinsButton = await AddQuickAccessButton(copyButton.gameObject, quickAccessGrid.transform, sequence, "ULTRASKINS-GC", "menu_icon_ultraskins.png");
@@ -737,7 +744,7 @@ public class CustomMainMenuManager : MonoBehaviour {
             JsonReader.CustomChapterCategories.Clear();
             JsonReader.CustomChapterCategoryEnables.Clear();
 
-            if (LayerPlugin.IsBillionNemesisInstalled) {
+            if (LayerPlugin.ModBillionNemesis.IsModActive) {
                 LayerPlugin.Log.LogDebug("BILLION NEMESIS");
                 GameObject DifficultyTitle = chapterSelection.transform.Find("Title (2)").gameObject;
 
@@ -753,7 +760,7 @@ public class CustomMainMenuManager : MonoBehaviour {
 
                     const string categoryName = "<color=#ff00af>BILLION NEMESIS</color>";
 
-                    JsonReader.CustomChapterCategoryEnables[categoryName] = NemesisButtonsBehavior.SetEnabled;
+                    JsonReader.CustomChapterCategoryEnables[categoryName] = NemesisButtonsBehavior.EnableChecks;
                     
                     if (value is IEnumerable<string> changedLayers) {
 
@@ -762,7 +769,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                         if (changedLayers.ToArray().Length > 0) {
                             Transform originalButton = chapters.transform.Find("Prelude");
                             
-                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> PRELUDE",
+                            GameObject nemesisButton = CreateCustomChapterButton("PRELUDE <color=#ff00af>(NEMESIS)</color>",
                                 () => {
                                     NemesisButtonsBehavior.SetEnabled(true);
                                     originalButton.GetComponent<Button>().onClick.Invoke();
@@ -774,7 +781,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                         if (changedLayers.ToArray().Length > 1) {
                             Transform originalButton = chapters.transform.Find("Act I");
 
-                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> ACT I",
+                            GameObject nemesisButton = CreateCustomChapterButton("ACT I <color=#ff00af>(NEMESIS)</color>",
                                 () => {
                                     NemesisButtonsBehavior.SetEnabled(true);
                                     originalButton.GetComponent<Button>().onClick.Invoke();
@@ -786,7 +793,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                         if (changedLayers.ToArray().Length > 4) {
                             Transform originalButton = chapters.transform.Find("Act II");
 
-                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> ACT II",
+                            GameObject nemesisButton = CreateCustomChapterButton("ACT II <color=#ff00af>(NEMESIS)</color>",
                                 () => {
                                     NemesisButtonsBehavior.SetEnabled(true);
                                     originalButton.GetComponent<Button>().onClick.Invoke();
@@ -798,7 +805,7 @@ public class CustomMainMenuManager : MonoBehaviour {
                         if (changedLayers.ToArray().Length > 7) {
                             Transform originalButton = chapters.transform.Find("Act III");
 
-                            GameObject nemesisButton = CreateCustomChapterButton("<color=#ff00af>[NEMESIS]</color> ACT III",
+                            GameObject nemesisButton = CreateCustomChapterButton("ACT III <color=#ff00af>(NEMESIS)</color>",
                                 () => {
                                     NemesisButtonsBehavior.SetEnabled(true);
                                     originalButton.GetComponent<Button>().onClick.Invoke();
@@ -815,6 +822,8 @@ public class CustomMainMenuManager : MonoBehaviour {
             if (JsonReader.HasCustomChapters) {
                 LayerPlugin.Log.LogDebug("LOAD CUSTOM CHAPTERS");
                 chapterSelection2 = Instantiate(chapterSelection, chapterSelection.transform.parent);
+                chapterSelection2.GetComponent<MenuEsc>().previousPage = chapterSelection;
+                chapterSelection2.AddComponent<CustomChapterSelectMenu>();
 
                 chapters2 = chapterSelection2.transform.Find("Chapters").gameObject;
 
@@ -901,6 +910,13 @@ public class CustomMainMenuManager : MonoBehaviour {
             if (chapterSelection2) {
                 chapterSelection2.SetActive(false);
             }
+
+            FieldInfo esc = AccessTools.Field(typeof(MenuEsc), "current");
+            object value = esc.GetValue(null);
+            ((MenuEsc)value).previousPage = chapterSelection2;
+
+            ChapterSelectButton comp = buttonComp.GetComponent<ChapterSelectButton>();
+            if (comp) comp.CheckScore();
         });
 
         LayerPlugin.Log.LogDebug($"SETTING LAYERS");
@@ -953,14 +969,21 @@ public class CustomMainMenuManager : MonoBehaviour {
     }
 
     private async Task SortChapters(GameObject parent) {
-        
         Dictionary<string, Transform> titles = new();
         List<Transform> buttons = new();
         
         for (int i = 0; i < parent.transform.childCount; i++) {
             Transform t = parent.transform.GetChild(i);
-            if (t.GetComponent<Button>() != null) {
+            if (t.GetComponent<Button>()) {
                 buttons.Add(t);
+                
+                t.GetComponent<Button>().onClick.AddListener(() => {
+                    FieldInfo esc = AccessTools.Field(typeof(MenuEsc), "current");
+                    object value = esc.GetValue(null);
+                    if (value != null) {
+                        ((MenuEsc)value).previousPage = chapterSelection;
+                    }
+                });
             }
             else {
                 string s = t.GetChild(0).GetComponent<TextMeshProUGUI>().text;
@@ -1020,13 +1043,11 @@ public class CustomMainMenuManager : MonoBehaviour {
                         chapterTitle.OnEnableEvent = JsonReader.CustomChapterCategoryEnables[s];
                     }
                     
-                    GameObject last = JsonReader.CustomChapterCategories[s].Last();
-                    CustomChapterButton button = last.AddComponent<CustomChapterButton>();
-                    button.chapterTitle = chapterTitle;
-                    
                     foreach (GameObject b in JsonReader.CustomChapterCategories[s]) {
                         LayerPlugin.Log.LogDebug($"SORTED {b.name} into {s}");
                         b.transform.SetParent(parent.transform);
+                        CustomChapterButton button = b.AddComponent<CustomChapterButton>();
+                        button.chapterTitle = chapterTitle;
                     }
                 }
             
@@ -1054,32 +1075,27 @@ public class CustomMainMenuManager : MonoBehaviour {
 
     private async Task RedoSaves() {
         await JsonReader.LoadAllSaves();
-        SavesEnabledEditor enabler = saves.AddComponent<SavesEnabledEditor>();
-        enabler.manager = this;
+        saves.AddComponent<SavesEnabledEditor>();
     }
 
-    private Task TryRedoDifficulties() {
-        if (!_updatedDifficulties) {
-            Transform search = canvas.transform.Find("Difficulty Select (1)");
-            if (search == null) return Task.CompletedTask;
-            difficultySelection = search.gameObject;
-            if (difficultySelection) {
-                _updatedDifficulties = true;
-                StartCoroutine(RedoDifficulties());
+    private async Task TryRedoDifficulties() {
+        Transform search = canvas.transform.Find("Difficulty Select (1)");
+        if (search == null) return;
+        difficultySelection = search.gameObject;
+        if (difficultySelection) {
+            _updatedDifficulties = true;
+            await RedoDifficulties();
+        }
+        
+        if (difficultySelection && _difficultyRect) {
+            if (_openedDifficulties != difficultySelection.activeSelf) {
+                _openedDifficulties = difficultySelection.activeSelf;
+                _difficultyRect.normalizedPosition = new Vector2(0, 1);
             }
         }
-        else {
-            if (difficultySelection && _difficultyRect) {
-                if (_openedDifficulties != difficultySelection.activeSelf) {
-                    _openedDifficulties = difficultySelection.activeSelf;
-                    _difficultyRect.normalizedPosition = new Vector2(0, 1);
-                }
-            }
-        }
-        return Task.CompletedTask;
     }
 
-    private IEnumerator RedoDifficulties() {
+    private async Task RedoDifficulties() {
         Stopwatch sw = Stopwatch.StartNew();
         GameObject interactables = difficultySelection.transform.Find("Interactables").gameObject;
 
@@ -1088,13 +1104,9 @@ public class CustomMainMenuManager : MonoBehaviour {
         DifficultySelectButton[] allDifficulties =
             (DifficultySelectButton[])FindObjectsOfType(typeof(DifficultySelectButton), true);
 
-        Task loadDifficultiesTask = JsonReader.LoadAllDifficulties(allDifficulties);
+        await JsonReader.LoadAllDifficulties(allDifficulties);
 
-        if (!loadDifficultiesTask.IsCompleted) {
-            yield return null;
-        }
-
-        List<GameObject> objectsToActivate = new();
+        HashSet<GameObject> objectsToActivate = new();
         GameObject title = interactables.transform.Find("Title").gameObject;
         GameObject tip = interactables.transform.Find("Assist Tip").gameObject;
         objectsToActivate.Add(title);
@@ -1129,6 +1141,7 @@ public class CustomMainMenuManager : MonoBehaviour {
 
         DifficultyMenuCategoryObject difObj = new DifficultyMenuCategoryObject(interactables);
 
+        
         for (int i = 0; i < JsonReader.DifficultyCategoriesWithButtons.Keys.Count; i++) {
             string category = JsonReader.DifficultyCategoriesWithButtons.Keys.ToArray()[i];
 
@@ -1144,6 +1157,7 @@ public class CustomMainMenuManager : MonoBehaviour {
 
         difObj.Destroy();
 
+        
         LayerPlugin.Log.Log(allDifficulties.Length + " DIFFICULTIES FOUND!");
         //if (allDifficulties.Length <= 6) {
         //    _difficultyRect.verticalScrollbar.gameObject.SetActive(false);
@@ -1155,13 +1169,15 @@ public class CustomMainMenuManager : MonoBehaviour {
         objectsToActivate.Add(tip);
         //objectsToActivate.AddRange(seq.objectsToActivate);
 
+        
         foreach (GameObject go in seq.objectsToActivate) {
             if (!objectsToActivate.Contains(go)) {
                 Destroy(go);
             }
         }
-
+        
         seq.objectsToActivate = objectsToActivate.ToArray();
+        
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(_difficultyRect.content);
         _difficultyRect.normalizedPosition = new Vector2(0, 1);
@@ -1186,6 +1202,13 @@ public class CustomMainMenuManager : MonoBehaviour {
         //pageTextComponent.fontSize = 24;
     }
 
+    public void ResetCurrentPath() {
+        CurrentSavePath = VanillaPath;
+        SavePathPreAction = () => { };
+    }
+    public string VanillaPath(int lvl) {
+        return Path.Combine(GameProgressSaver.SavePath, $"lvl{lvl}progress.bepis");
+    }
 
     public static ScrollRect DefineScrollingArea(string name, Transform parent, ScrollViewParameters parameters) {
         ScrollRect scrollRect = CreateScrollView(name, parent);

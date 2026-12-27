@@ -1,10 +1,14 @@
 ﻿using HarmonyLib;
 using TMPro;
+using UltrakillLayerConfigurator.Data;
+using UltrakillLayerConfigurator.Scripts;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace UltrakillLayerConfigurator.Patches;
 
 [HarmonyPatch(typeof(LayerSelect))]
+[HarmonyPriority(1)]
 public class LayerSelectPatch {
 
     static readonly AccessTools.FieldRef<LayerSelect, float> TotalScoreRef = AccessTools.FieldRefAccess<LayerSelect, float>("totalScore");
@@ -15,6 +19,23 @@ public class LayerSelectPatch {
     [HarmonyPatch(nameof(LayerSelect.CheckScore))]
     public static void CheckScorePostfix(LayerSelect __instance) {
 
+        PRankColorization colorization = __instance.GetOrAddComponent<PRankColorization>();
+
+        string layerName = __instance.transform.Find("Header").Find("Text").GetComponent<TextMeshProUGUI>().text;
+
+        if (NemesisButtonsBehavior.IsNemesisEnabled) {
+            layerName += " NEMESIS";
+        }
+        
+        Color color = JsonReader.GetColorForLayerName(layerName);
+        colorization.BackgroundColor = new Color(color.r, color.g, color.b, color.a * 0.75f);
+        colorization.RankColor = color;
+        
+        colorization.NormalBackgroundColor = JsonReader.DefaultLayerBackColor;
+        
+        colorization.Background = __instance.GetComponent<Image>();
+        colorization.Rank = __instance.transform.Find("Header").Find("RankPanel").GetComponent<Image>();
+
         if (LayerPlugin.Instance.IgnoreUnreleasedLevels.value) {
             __instance.complete = true;
             int allInactive = 0;
@@ -23,15 +44,15 @@ public class LayerSelectPatch {
             foreach (LevelSelectPanel levelSelectPanel in componentsInChildren) {
                 
                 TextMeshProUGUI name = levelSelectPanel.transform.Find("Name").GetComponent<TextMeshProUGUI>();
-                if (levelSelectPanel.forceOff || name.text.Contains("P-3")) disabledLayer = true;
+                if (levelSelectPanel.forceOff || name.text.Contains("P-3") || name.text.Contains("???")) disabledLayer = true;
                 
                 RankData rank = GameProgressSaver.GetRank(levelSelectPanel.levelNumber);
                 int difficulty = MonoSingleton<PrefsManager>.Instance.GetInt("difficulty");
-                if (disabledLayer && (levelSelectPanel.forceOff || (name && name.text.Contains("???")))) {
+                if (disabledLayer) {
                     allInactive++;
-                    __instance.golds++;
+                    LayerPlugin.Log.LogDebug($"({__instance.layerNumber}) DISABLED [{PerfectsRef(__instance)}] {__instance.levelAmount} - {allInactive}");
                 }
-                else if (rank == null || rank.ranks[difficulty] < 0) {
+                else if (rank?.stats[difficulty] == null) {
 
                     __instance.complete = false;
                     __instance.allPerfects = false;
@@ -49,13 +70,14 @@ public class LayerSelectPatch {
             else {
                 __instance.trueScore = Mathf.RoundToInt(TotalScoreRef(__instance) / (float)trueLevelAmount);
             }
-            //LayerPlugin.Log.Log($"({__instance.layerNumber}) [{PerfectsRef(__instance)}] {__instance.levelAmount} - {allInactive} ?");
-
+            
+            LayerPlugin.Log.LogDebug($"({__instance.layerNumber}) [{PerfectsRef(__instance)}] = {__instance.levelAmount} - {allInactive} ({trueLevelAmount}) ?");
             if (PerfectsRef(__instance) == trueLevelAmount) {
                 //LayerPlugin.Log.Log($"({__instance.layerNumber}) IS PERFECT");
                 __instance.allPerfects = true;
 
-                if (__instance.golds == __instance.levelAmount && __instance.levelAmount != 0) {
+                LayerPlugin.Log.LogDebug($"({__instance.layerNumber}) [{__instance.golds}] {trueLevelAmount} - {allInactive}");
+                if (__instance.golds == trueLevelAmount) {
                     if (__instance.secretMissionPanel && __instance.secretMissionPanel.missionNumber == 8) {
                         SecretMissionRef(__instance) = true;
                     }
@@ -67,5 +89,8 @@ public class LayerSelectPatch {
                 }
             }
         }
+        
+        colorization.CanRecolorRank = __instance.allPerfects;
+        colorization.CanRecolorBackground = __instance.gold;
     }
 }

@@ -7,11 +7,14 @@ public class CustomChapterTitle : MonoBehaviour {
     
     public UnityAction<bool> OnEnableEvent = null!;
 
-    private void OnEnable() {
+    public void OnEnableStart() {
         OnEnableEvent.Invoke(true);
     }
 
     public void OnEnableEnd() {
         OnEnableEvent.Invoke(false);
+        if (CustomMainMenuManager.Instance) {
+            CustomMainMenuManager.Instance.ResetCurrentPath(); 
+        }
     }
 }

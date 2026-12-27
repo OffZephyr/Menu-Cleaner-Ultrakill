@@ -12,13 +12,13 @@ using UltrakillLayerConfigurator.Patches;
 using UltrakillLayerConfigurator.Scripts;
 using UltrakillModLib;
 using UnityEngine.UI;
+using Utility = BepInEx.Utility;
 
 
 namespace UltrakillLayerConfigurator {
 
-    [BepInPlugin("net.zephyr.ultrakill.LayerConfigurator", "Menu Cleaner", "1.3.0")]
+    [BepInPlugin("net.zephyr.ultrakill.LayerConfigurator", "Menu Cleaner", "1.3.5")]
     [BepInDependency("billy.billionnemesis", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("com.github.end-4.thornClient", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("com.eternalUnion.angryLevelLoader", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("net.zephyr.ultrakill.GOOPYlib", BepInDependency.DependencyFlags.HardDependency)]
     public class LayerPlugin : BaseUnityPlugin {
@@ -46,16 +46,45 @@ namespace UltrakillLayerConfigurator {
         private const string ConfigLocationButtonName = "Open CONFIG Folder";
         private const string FeedbackButtonName = "Send FEEDBACK / REPORT BUG (discord)";
         
-        public static bool IsBillionNemesisInstalled;
-        public static bool IsUltraStatsInstalled;
-        public static bool IsStrayModeInstalled;
-        public static bool IsUltraskinsInstalled;
-        public static bool IsUltrarogueInstalled;
-        public static bool IsAngryLevelLoaderInstalled;
-        public static bool IsConfiggyInstalled;
-        
-        public static bool IsTitleScreenQuickAccessInstalled;
+        public class CompatMod {
+            private readonly string ID;
+            private readonly string DISPLAY_NAME;
+            private readonly bool IS_SUPPORTED;
+            public bool IsModActive { get; private set; }
 
+            public static List<CompatMod> ModsToCheck = new();
+            
+            public CompatMod(string id, string displayName, bool isSupported = true) {
+                ID = id;
+                DISPLAY_NAME = displayName;
+                IS_SUPPORTED = isSupported;
+                
+                ModsToCheck.Add(this);
+            }
+
+            public void ActiveCheck() {
+                IsModActive = Chainloader.PluginInfos.ContainsKey(ID);
+                if (IsModActive) {
+                    if (IS_SUPPORTED) {
+                        Log.WriteLine($"Supported mod active: '{DISPLAY_NAME}'", ConsoleColor.Green);
+                    }
+                    else {
+                        Log.WriteLine($"Unsupported mod active: '{DISPLAY_NAME}'. Please disable it and restart your game.", ConsoleColor.DarkRed);
+                    }
+                }
+            }
+        }
+        
+        public static CompatMod ModBillionNemesis = new("billy.billionnemesis", "Billion Nemesis");
+        public static CompatMod ModUltraStats = new("atom.ultrastats", "ULTRASTATS");
+        public static CompatMod ModStrayMode = new("plonk.straymode", "STRAYMODE");
+        public static CompatMod ModUltraSkins = new("ultrakill.UltraSkins.bobthecorn", "ULTRASKINS");
+        public static CompatMod ModUltraRogue = new("com.bananastudio.ultrarogue", "ULTRAROGUE");
+        public static CompatMod ModAngryLevelLoader = new("com.eternalUnion.angryLevelLoader", "Angry Level Loader");
+        public static CompatMod ModConfiggy = new("Hydraxous.ULTRAKILL.Configgy", "Configgy");
+        
+        public static CompatMod ModTitleScreenQuickAccess = new("com.github.end-4.titleScreenQuickAccess", "Title Screen Quick Access", false);
+        
         public static LayerPlugin Instance { get; private set; } = null!;
 
         public LayerPlugin() {
@@ -75,11 +104,8 @@ namespace UltrakillLayerConfigurator {
             harmony.CreateClassProcessor(typeof(DifficultySelectButtonPatch)).Patch();
             harmony.CreateClassProcessor(typeof(GearCheckEnablerPatch)).Patch();
             harmony.CreateClassProcessor(typeof(GetMissionName)).Patch();
-
-            if (Chainloader.PluginInfos.ContainsKey("billy.billionnemesis"))
-            {
-                harmony.CreateClassProcessor(typeof(BillionRankStuffPatch)).Patch();
-            }
+            harmony.CreateClassProcessor(typeof(GameProgressSaverPatch)).Patch();
+            harmony.CreateClassProcessor(typeof(LevelSelectPanelPatch)).Patch();
             
             Log = new DebugLog(ModName, ConsoleColor.DarkCyan, false);
             Log.Log("The goop is in the bag.");
@@ -91,42 +117,61 @@ namespace UltrakillLayerConfigurator {
                     Log.Log($"PLUGIN: {s}");
                 }
             }
-            
-            IsBillionNemesisInstalled = Chainloader.PluginInfos.ContainsKey("billy.billionnemesis");
-            if (IsBillionNemesisInstalled) {
-                Log.Log("Supported mod active: BILLION NEMESIS");
-            }
-            IsUltraStatsInstalled = Chainloader.PluginInfos.ContainsKey("atom.ultrastats");
-            if (IsUltraStatsInstalled) {
-                Log.Log("Supported mod active: ULTRASTATS");
-            }
-            IsStrayModeInstalled = Chainloader.PluginInfos.ContainsKey("plonk.straymode");
-            if (IsStrayModeInstalled) {
-                Log.Log("Supported mod active: STRAYMODE");
-            }
-            IsUltraskinsInstalled = Chainloader.PluginInfos.ContainsKey("ultrakill.UltraSkins.bobthecorn");
-            if (IsUltraskinsInstalled) {
-                Log.Log("Supported mod active: ULTRASKINS_GC");
-            }
-            IsUltrarogueInstalled = Chainloader.PluginInfos.ContainsKey("com.bananastudio.ultrarogue");
-            if (IsUltrarogueInstalled) {
-                Log.Log("Supported mod active: ULTRAROGUE");
-            }
-            IsAngryLevelLoaderInstalled = Chainloader.PluginInfos.ContainsKey("com.eternalUnion.angryLevelLoader");
-            if (IsAngryLevelLoaderInstalled) {
-                Log.Log("Supported mod active: ANGRY LEVEL LOADER");
-            }
-            IsConfiggyInstalled = Chainloader.PluginInfos.ContainsKey("Hydraxous.ULTRAKILL.Configgy");
-            if (IsConfiggyInstalled) {
-                Log.Log("Supported mod active: CONFIGGY");
+
+            foreach (CompatMod mod in CompatMod.ModsToCheck) {
+                mod.ActiveCheck();
             }
             
-            IsTitleScreenQuickAccessInstalled = Chainloader.PluginInfos.ContainsKey("com.github.end-4.titleScreenQuickAccess");
-            if (IsTitleScreenQuickAccessInstalled) {
-                Log.Error("Unsupported mod active: TITLE SCREEN QUICK ACCESS");
-            }
+            //IsBillionNemesisInstalled = Chainloader.PluginInfos.ContainsKey("billy.billionnemesis");
+            //if (IsBillionNemesisInstalled) {
+            //    Log.Log("Supported mod active: BILLION NEMESIS");
+            //}
+            //IsUltraStatsInstalled = Chainloader.PluginInfos.ContainsKey("atom.ultrastats");
+            //if (IsUltraStatsInstalled) {
+            //    Log.Log("Supported mod active: ULTRASTATS");
+            //}
+            //IsStrayModeInstalled = Chainloader.PluginInfos.ContainsKey("plonk.straymode");
+            //if (IsStrayModeInstalled) {
+            //    Log.Log("Supported mod active: STRAYMODE");
+            //}
+            //IsUltraskinsInstalled = Chainloader.PluginInfos.ContainsKey("ultrakill.UltraSkins.bobthecorn");
+            //if (IsUltraskinsInstalled) {
+            //    Log.Log("Supported mod active: ULTRASKINS_GC");
+            //}
+            //IsUltrarogueInstalled = Chainloader.PluginInfos.ContainsKey("com.bananastudio.ultrarogue");
+            //if (IsUltrarogueInstalled) {
+            //    Log.Log("Supported mod active: ULTRAROGUE");
+            //}
+            //IsAngryLevelLoaderInstalled = Chainloader.PluginInfos.ContainsKey("com.eternalUnion.angryLevelLoader");
+            //if (IsAngryLevelLoaderInstalled) {
+            //    Log.Log("Supported mod active: ANGRY LEVEL LOADER");
+            //}
+            //IsConfiggyInstalled = Chainloader.PluginInfos.ContainsKey("Hydraxous.ULTRAKILL.Configgy");
+            //if (IsConfiggyInstalled) {
+            //    Log.Log("Supported mod active: CONFIGGY");
+            //}
+            //
+            //IsTitleScreenQuickAccessInstalled = Chainloader.PluginInfos.ContainsKey("com.github.end-4.titleScreenQuickAccess");
+            //if (IsTitleScreenQuickAccessInstalled) {
+            //    Log.Error("Unsupported mod active: TITLE SCREEN QUICK ACCESS");
+            //}
 
             JsonReader.RegisterPaths();
+            
+            _ = JsonReader.LoadAllColors();
+        }
+
+        public void CheckForMod(string id, string displayName, ref bool activeBool, bool isUnsupported = false) {
+            activeBool = Chainloader.PluginInfos.ContainsKey(id);
+
+            if (activeBool) {
+                if (isUnsupported) {
+                    Log.Error($"Unsupported mod active: {displayName}. Please disable this mod and restart your game!");
+                }
+                else {
+                    Log.Log($"Supported mod active: {displayName}");
+                }
+            }
         }
 
         private void Update() {
@@ -159,7 +204,7 @@ namespace UltrakillLayerConfigurator {
 
             IgnoreUnreleasedLevels = new BoolField(config.rootPanel, IgnoreUnreleasedLevelsName, "ignore_unreleased", false);
             IgnoreUnreleasedLevels.postValueChangeEvent += value => {
-                Log.Log($"IgnoreUnreleasedLevels: {value}");
+                Log.LogDebug($"IgnoreUnreleasedLevels: {value}");
                 if (value) {
                     foreach (DifficultySelectButton e in FindObjectsByType<DifficultySelectButton>(
                                  FindObjectsInactive.Include,

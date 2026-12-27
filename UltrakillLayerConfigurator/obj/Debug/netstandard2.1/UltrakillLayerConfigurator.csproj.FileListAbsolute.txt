@@ -1,6 +1,5 @@
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\UltrakillLayerConfigurator.deps.json
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\UltrakillLayerConfigurator.dll
-D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\UltrakillLayerConfigurator.pdb
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\0Harmony.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\Assembly-CSharp.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\BepInEx.dll
@@ -54,8 +53,6 @@ D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\obj\Debu
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\obj\Debug\netstandard2.1\UltrakillLayerConfigurator.csproj.CoreCompileInputs.cache
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\obj\Debug\netstandard2.1\Ultrakil.00E1047E.Up2Date
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\obj\Debug\netstandard2.1\UltrakillLayerConfigurator.dll
-D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\obj\Debug\netstandard2.1\UltrakillLayerConfigurator.pdb
-D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\BananaDifficulty.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\Unity.InputSystem.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\BepInEx.Harmony.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\BepInEx.Preloader.dll
@@ -67,5 +64,3 @@ D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debu
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\UnityEngine.TextCoreModule.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\UnityEngine.TextRenderingModule.dll
 D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\UnityEngine.AudioModule.dll
-D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\BillionNemesis.dll
-D:\Rider Projects\UltrakillLayerConfigurator\UltrakillLayerConfigurator\bin\Debug\netstandard2.1\BillionNemesis.pdb

@@ -4,6 +4,7 @@ using System.Reflection;
 using GameConsole.pcon;
 using HarmonyLib;
 using TMPro;
+using UltrakillLayerConfigurator.Data;
 using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.UI;
@@ -49,6 +50,11 @@ public class DifficultySelectScoreButton : MonoBehaviour {
         originalRankSprite = rankButton.sprite;
         selectButton = GetComponent<DifficultySelectButton>();
         allChapters = FindObjectsByType<ChapterSelectButton>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID);
+
+        List<ChapterSelectButton> chapters =  new List<ChapterSelectButton>(allChapters);
+        chapters.RemoveAll(e => e.GetComponent<CustomChapterButton>());
+        allChapters = chapters.ToArray();
+        
         progress = transform.Find("Progress").GetComponent<TextMeshProUGUI>();
     }
 
@@ -80,8 +86,8 @@ public class DifficultySelectScoreButton : MonoBehaviour {
         if(rankOnP == null) rankOnP = RankOnPRef(allChapters.First());
         if(buttonOnP == null) buttonOnP = ButtonOnPRef(allChapters.First());
 
+        int difficulty = MonoSingleton<PrefsManager>.Instance.GetInt("difficulty");
         foreach (ChapterSelectButton chapter in allChapters) {
-            LayerPlugin.Log.LogDebug($"chapter {chapter.name}");
             MonoSingleton<PrefsManager>.Instance.SetInt("difficulty", selectButton.difficulty);
             
             LayerPlugin.Log.LogDebug($"chapter dictionary exists for difficulty {selectButton.difficulty}? {allChaptersCache.ContainsKey(chapter)}");
@@ -128,6 +134,7 @@ public class DifficultySelectScoreButton : MonoBehaviour {
                 finalCache.golds++;
 
         }
+        MonoSingleton<PrefsManager>.Instance.SetInt("difficulty", difficulty);
         finalCache.length = allChapters.Length;
         return Task.FromResult(finalCache);
     }
@@ -155,8 +162,18 @@ public class DifficultySelectScoreButton : MonoBehaviour {
             return;
         }
         
+        PRankColorization colorization = transform.GetOrAddComponent<PRankColorization>();
+        
+        string difficultyName = GetComponentInChildren<TextMeshProUGUI>().text.ToLower();
+        Color color = JsonReader.GetColorForDifficultyName(difficultyName);
+        colorization.BackgroundColor = color;
+        colorization.RankColor = color;
+        
+        colorization.Background = GetComponent<Image>();
+        colorization.Rank = transform.Find("RankPanel").GetComponent<Image>();
+        
         Stopwatch sw = Stopwatch.StartNew();
-        LayerPlugin.Log.WriteLine($"Fetching cache for {name.ToUpper()}...", ConsoleColor.DarkYellow);
+        LayerPlugin.Log.LogDebug($"Fetching cache for {name.ToUpper()}...");
 
         if (!GetComponent<Button>().interactable) {
             sw.Stop();
@@ -177,10 +194,14 @@ public class DifficultySelectScoreButton : MonoBehaviour {
         if (cache.allPerfects == cache.length)
         {
             rankText.text = "<color=#FFFFFF>P</color>";
-            rankButton.color = new Color(1f, 0.686f, 0.0f, 1f);
+            
+            colorization.CanRecolorRank = true;
+            
             rankButton.sprite = rankOnP;
             if (cache.golds == cache.length) {
-                buttonBg.color = new Color(1f, 0.686f, 0.0f, 1f);
+                
+                colorization.CanRecolorBackground = true;
+                
                 buttonBg.sprite = buttonOnP;
                 progress.text = $"<color=#FFFFFF>{progress.text}</color>";
                 sw.Stop();
@@ -227,6 +248,6 @@ public class DifficultySelectScoreButton : MonoBehaviour {
     }
 
     private void LogEnd(long time, string result) {
-        LayerPlugin.Log.Log($"Loaded {name.ToUpper()} [difficulty: {selectButton.difficulty}] in {time}ms ({result})");
+        LayerPlugin.Log.LogDebug($"Loaded {name.ToUpper()} [difficulty: {selectButton.difficulty}] in {time}ms ({result})");
     }
 }
